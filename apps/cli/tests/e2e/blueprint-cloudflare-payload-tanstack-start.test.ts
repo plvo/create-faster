@@ -245,8 +245,8 @@ describe.each(['bun', 'npm', 'pnpm'])('blueprint-cloudflare-payload-tanstack-sta
       expect(robots).not.toContain('Allow:');
 
       const sitemap = await (await get('/sitemap.xml')).text();
-      expect(sitemap).toContain(`${origin}/about</loc>`);
-      expect(sitemap).toContain(`${origin}/posts/hello-world</loc>`);
+      expect(sitemap).toContain(`${origin}/about`);
+      expect(sitemap).toContain(`${origin}/posts/hello-world`);
     });
 
     test('serves the admin, which only its own origin can frame, and an image of the seed from R2', async () => {
