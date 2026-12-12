@@ -189,13 +189,26 @@ describe('linter ignore lists', () => {
   });
   // The files a tool of the blueprint writes and the repository commits (Payload's types, import map and migrations) must stay
   // byte-identical to its output, so no linter or formatter rewrites them or reports on them.
-  describe('files a blueprint generates', () => {
-    const BLUEPRINT = 'cloudflare-payload-nextjs';
-    const GENERATED = [
-      'apps/web/src/payload-types.ts',
-      'apps/web/src/app/(payload)/admin/importMap.js',
-      'apps/web/src/migrations/20261021_133016_initial.ts',
-    ];
+  describe.each([
+    {
+      blueprint: 'cloudflare-payload-nextjs',
+      eslintConfig: 'packages/eslint-config/next.js',
+      generated: [
+        'apps/web/src/payload-types.ts',
+        'apps/web/src/app/(payload)/admin/importMap.js',
+        'apps/web/src/migrations/20261021_133016_initial.ts',
+      ],
+    },
+    {
+      blueprint: 'cloudflare-payload-tanstack-start',
+      eslintConfig: 'packages/eslint-config/react.js',
+      generated: [
+        'apps/web/src/payload-types.ts',
+        'apps/web/src/routes/_payload/importMap.js',
+        'apps/web/src/migrations/20261212_120000_initial.ts',
+      ],
+    },
+  ])('files $blueprint generates', ({ blueprint: BLUEPRINT, eslintConfig, generated: GENERATED }) => {
     const patterns = ((META.blueprints[BLUEPRINT] as MetaBlueprint).generatedFiles ?? []).filter(
       (file): file is string => typeof file === 'string',
     );
@@ -207,7 +220,7 @@ describe('linter ignore lists', () => {
       ['oxc', 'oxfmt.config.mts'],
       ['prettier', '.prettierignore'],
       ['eslint-prettier', '.prettierignore'],
-      ['eslint', 'packages/eslint-config/next.js'],
+      ['eslint', eslintConfig],
     ];
 
     test('the blueprint names the files Payload writes, and each is matched by a pattern', () => {
@@ -222,13 +235,13 @@ describe('linter ignore lists', () => {
     });
 
     test.each(IGNORE_FILES)('%s lists them in %s', async (linter, file) => {
-      const dir = await generate(`${linter}-${file.replaceAll(/\W/g, '-')}-payload`, linter, ['--blueprint', BLUEPRINT]);
+      const dir = await generate(`${linter}-${file.replaceAll(/\W/g, '-')}-${BLUEPRINT}`, linter, ['--blueprint', BLUEPRINT]);
       const content = await readTextFile(join(dir, file));
       for (const pattern of patterns) expect(content, pattern).toContain(pattern);
     });
 
     test('a project without the blueprint lists none of them', async () => {
-      const dir = await generate('biome-no-payload', 'biome', ['--app', 'web:nextjs']);
+      const dir = await generate(`biome-no-payload-${BLUEPRINT}`, 'biome', ['--app', 'web:nextjs']);
       expect(await readTextFile(join(dir, 'biome.json'))).not.toContain('payload-types');
     });
   });

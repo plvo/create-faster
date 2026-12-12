@@ -2288,6 +2288,8 @@ export const META: Meta = {
               },
               devDependencies: {
                 '@cloudflare/vite-plugin': '~1.70.2',
+                // Its later releases peer on a newer react-router than the one the beta was tested with.
+                '@tanstack/react-router-devtools': '1.167.2',
                 '@vitejs/plugin-rsc': '^0.5.38',
                 tsx: TSX_RUNNER,
                 wrangler: PAYLOAD_BETA_WRANGLER_VERSION,
@@ -2324,7 +2326,14 @@ export const META: Meta = {
         },
       },
       // Fixed at the versions of the Payload beta, over the ranges the stack, the libraries and the deployment declare.
-      pinnedPackages: ['react', 'react-dom', '@tanstack/react-router', '@tanstack/react-start', 'wrangler'],
+      pinnedPackages: [
+        'react',
+        'react-dom',
+        '@tanstack/react-router',
+        '@tanstack/react-router-devtools',
+        '@tanstack/react-start',
+        'wrangler',
+      ],
       pkgPackageJson: {
         // The same React as the app: two copies in one install break hooks.
         ui: { dependencies: { react: PAYLOAD_BETA_REACT_VERSION } },

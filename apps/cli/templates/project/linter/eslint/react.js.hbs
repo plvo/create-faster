@@ -35,7 +35,7 @@ export const reactConfig = [
     },
   },
   {
-    ignores: [".vinxi/**", ".output/**", ".tanstack/**", "src/routeTree.gen.ts"],
+    ignores: [".vinxi/**", ".output/**", ".tanstack/**", "src/routeTree.gen.ts"{{#if (has "stack" "tanstack-start")}}{{#each (generatedFiles "eslint")}}, "{{this}}"{{/each}}{{/if}}],
   },
 {{#if (hasLibrary "shadcn")}}
   {

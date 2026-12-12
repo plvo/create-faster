@@ -124,6 +124,8 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
       expect(dependencies).toMatchObject({
         '@tanstack/react-start': '1.169.2',
         '@tanstack/react-router': '1.170.44',
+        // The range of the stack reaches 1.167.5, which peers on react-router ^1.171.0 and makes `npm install` fail with ERESOLVE.
+        '@tanstack/react-router-devtools': '1.167.2',
         '@vitejs/plugin-rsc': '^0.5.38',
         '@cloudflare/vite-plugin': '~1.70.2',
         wrangler: '~4.168.0',
