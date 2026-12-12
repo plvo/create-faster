@@ -219,7 +219,7 @@ export function describeDatabaseKeepsAUser({ load, stub }: GeneratedModules, mig
       await migrate.up({ db: { run: async (query) => database.run(query) } });
     };
 
-    test('refuses the delete of the last user, and of the last one of two deletes that ran apart', async () => {
+    test('refuses the delete that would remove the last remaining row', async () => {
       await withUsers(1, 2);
 
       database.run('DELETE FROM users WHERE id = 1');
