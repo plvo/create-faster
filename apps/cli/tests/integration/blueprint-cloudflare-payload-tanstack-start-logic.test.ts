@@ -136,40 +136,89 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
   });
 
   describe('the heading of a page', () => {
-    type Layout = { blockType: string }[];
-    let pageView: (props: { draft: boolean; page: { title: string; layout: Layout } }) => unknown;
+    interface Block {
+      blockType: string;
+      content?: unknown;
+      heading?: string;
+      id: string;
+    }
+    let pageView: (props: { draft: boolean; page: { title: string; layout: Block[] } }) => unknown;
+    let richText: (props: { data: unknown }) => unknown;
 
     beforeAll(async () => {
       const reactStub = join(tempDir(), 'stubs', 'react-elements.mjs');
       await Bun.write(reactStub, REACT_ELEMENT_STUB);
-      // RenderBlocks and LivePreviewListener render nothing here: the hero block, which holds the h1, is not under test.
-      const components = join(tempDir(), 'stubs', 'page-components.mjs');
-      await Bun.write(components, 'export const RenderBlocks = () => null; export const LivePreviewListener = () => null;');
-      const directory = join(tempDir(), 'page-view');
-      await mkdir(directory, { recursive: true });
+      // What the blocks embed renders nothing, except the rich text, which renders the headings of its content.
+      const nothing = join(tempDir(), 'stubs', 'page-components.mjs');
+      await Bun.write(
+        nothing,
+        `export const LivePreviewListener = () => null, Media = () => null, Button = () => null, pathOf = () => '/';
+export const RichText = ({ data }) => data;`,
+      );
+      const imports = { react: reactStub };
+      const renderBlocks = join(tempDir(), 'render-blocks.mjs');
+      await evaluateGeneratedModule(
+        await readTextFile(web('src/components/render-blocks.tsx')),
+        renderBlocks,
+        { ...imports, '@/components/media': nothing, '@/components/rich-text': nothing, '@repo/ui/components/ui/button': nothing },
+        'tsx',
+      );
       ({ PageView: pageView } = await evaluateGeneratedModule<{ PageView: typeof pageView }>(
         await readTextFile(web('src/components/page-view.tsx')),
-        join(directory, 'module.mjs'),
-        { '@/components/live-preview-listener': components, '@/components/render-blocks': components, react: reactStub },
+        join(tempDir(), 'page-view.mjs'),
+        { ...imports, '@/components/live-preview-listener': nothing, '@/components/render-blocks': renderBlocks },
+        'tsx',
+      ));
+
+      // The converters of the rich text get the default ones of Payload, and the stand-in of the rich text renders what they make.
+      const lexical = join(tempDir(), 'stubs', 'lexical-react.mjs');
+      await Bun.write(
+        lexical,
+        `export const LinkJSXConverter = () => ({});
+export const RichText = ({ converters, data }) => converters({ defaultConverters: {} }).heading({ node: data, nodesToJSX: ({ nodes }) => nodes });`,
+      );
+      ({ RichText: richText } = await evaluateGeneratedModule<{ RichText: typeof richText }>(
+        await readTextFile(web('src/components/rich-text.tsx')),
+        join(tempDir(), 'rich-text.mjs'),
+        { ...imports, '@/lib/paths': nothing, '@payloadcms/richtext-lexical/react': lexical },
         'tsx',
       ));
     });
 
-    const headingsOf = async (layout: Layout) =>
+    const headings = async (layout: Block[], tag = 'h1') =>
       elementsOf(await renderElementTree(pageView({ draft: false, page: { title: 'About us', layout } })))
-        .filter((element) => element.tag === 'h1')
+        .filter((element) => element.tag === tag)
         .map((element) => ({ className: element.props.className, text: element.children }));
+    const hero = (id: string, heading: string): Block => ({ blockType: 'hero', heading, id });
+    const other = (blockType: string): Block => ({ blockType, id: blockType });
 
     test('is the title of the page, visible to screen readers only, when no block is a hero', async () => {
       for (const blockType of ['richText', 'callToAction', 'mediaBlock']) {
-        expect(await headingsOf([{ blockType }]), blockType).toEqual([{ className: 'sr-only', text: ['About us'] }]);
+        expect(await headings([other(blockType)]), blockType).toEqual([{ className: 'sr-only', text: ['About us'] }]);
       }
-      expect(await headingsOf([])).toEqual([{ className: 'sr-only', text: ['About us'] }]);
+      expect(await headings([])).toEqual([{ className: 'sr-only', text: ['About us'] }]);
     });
 
-    test('is left to the hero block, wherever it stands, so the page has one h1', async () => {
-      expect(await headingsOf([{ blockType: 'hero' }, { blockType: 'richText' }])).toEqual([]);
-      expect(await headingsOf([{ blockType: 'richText' }, { blockType: 'hero' }])).toEqual([]);
+    test('is the heading of the first hero, wherever it stands, and the title is not repeated', async () => {
+      for (const layout of [[hero('a', 'Welcome'), other('richText')], [other('richText'), hero('a', 'Welcome')]]) {
+        expect(await headings(layout)).toEqual([{ className: expect.stringContaining('text-4xl'), text: ['Welcome'] }]);
+      }
+    });
+
+    test('is left to the first hero: the next ones are h2, so the page has one h1', async () => {
+      const layout = [other('richText'), hero('a', 'Welcome'), hero('b', 'Again')];
+
+      expect(await headings(layout)).toHaveLength(1);
+      expect(await headings(layout, 'h2')).toMatchObject([{ text: ['Again'] }]);
+    });
+
+    test('is never made by the content of a page: a heading of level 1 of a rich text is an h2', async () => {
+      const content = (tag: string) => ({ children: ['Title'], tag });
+      const rendered = async (tag: string) =>
+        elementsOf(await renderElementTree(richText({ data: content(tag) }))).filter((element) => /^h[1-6]$/.test(element.tag));
+
+      expect(await rendered('h1')).toMatchObject([{ tag: 'h2', children: ['Title'] }]);
+      expect(await rendered('h3')).toMatchObject([{ tag: 'h3', children: ['Title'] }]);
     });
   });
 

@@ -5,12 +5,14 @@ import { Button } from '@repo/ui/components/ui/button';
 
 type Block = Page['layout'][number];
 
-function HeroBlock({ block }: { block: Extract<Block, { blockType: 'hero' }> }) {
+// A page has one h1: the first hero holds it, and the next ones are h2.
+function HeroBlock({ block, isFirst }: { block: Extract<Block, { blockType: 'hero' }>; isFirst: boolean }) {
+  const Heading = isFirst ? 'h1' : 'h2';
   return (
     <section className='relative isolate overflow-hidden'>
       <Media className='absolute inset-0 -z-10 size-full opacity-30' media={block.image} priority />
       <div className='mx-auto flex max-w-3xl flex-col items-center gap-6 px-4 py-24 text-center'>
-        <h1 className='text-4xl font-bold tracking-tight sm:text-5xl'>{block.heading}</h1>
+        <Heading className='text-4xl font-bold tracking-tight sm:text-5xl'>{block.heading}</Heading>
         {block.subheading && <p className='text-lg text-muted-foreground'>{block.subheading}</p>}
         {block.ctaLabel && block.ctaHref && (
           <Button asChild size='lg'>
@@ -51,10 +53,10 @@ function CallToActionBlock({ block }: { block: Extract<Block, { blockType: 'call
   );
 }
 
-function BlockView({ block }: { block: Block }) {
+function BlockView({ block, isFirstHero }: { block: Block; isFirstHero: boolean }) {
   switch (block.blockType) {
     case 'hero':
-      return <HeroBlock block={block} />;
+      return <HeroBlock block={block} isFirst={isFirstHero} />;
     case 'richText':
       return <RichTextBlock block={block} />;
     case 'mediaBlock':
@@ -65,5 +67,6 @@ function BlockView({ block }: { block: Block }) {
 }
 
 export function RenderBlocks({ blocks }: { blocks: Page['layout'] }) {
-  return blocks.map((block) => <BlockView block={block} key={block.id} />);
+  const firstHero = blocks.find((block) => block.blockType === 'hero');
+  return blocks.map((block) => <BlockView block={block} isFirstHero={block === firstHero} key={block.id} />);
 }

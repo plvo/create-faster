@@ -9,8 +9,13 @@ const internalDocToHref = ({ linkNode }: { linkNode: SerializedLinkNode }): stri
   return pathOf(reference.relationTo === 'posts' ? 'posts' : 'pages', String(reference.value.slug));
 };
 
+// The page holds the only h1, so a heading of level 1 in the content is an h2.
 const converters: JSXConvertersFunction<DefaultNodeTypes> = ({ defaultConverters }) => ({
   ...defaultConverters,
+  heading: ({ node, nodesToJSX }) => {
+    const Heading = node.tag === 'h1' ? 'h2' : node.tag;
+    return <Heading>{nodesToJSX({ nodes: node.children })}</Heading>;
+  },
   ...LinkJSXConverter({ internalDocToHref }),
 });
 
