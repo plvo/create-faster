@@ -1,13 +1,10 @@
-import { DRAFT_COOKIE } from '@/lib/draft-cookie';
+import { draftCookie } from '@/lib/draft-cookie';
 import { getPayloadClient } from '@/lib/payload';
 import { safeRedirectPath } from '@/lib/safe-redirect';
 import { sameSecret } from '@/lib/same-secret';
 import { createFileRoute } from '@tanstack/react-router';
 
 const FORBIDDEN = 'You are not allowed to preview this page';
-
-const draftCookie = (value: string, { secure, maxAge }: { secure: boolean; maxAge?: number }) =>
-  `${DRAFT_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}${maxAge === undefined ? '' : `; Max-Age=${maxAge}`}`;
 
 // Turns the drafts on for a signed-in editor who holds the preview secret, then lands on the page to preview.
 export const Route = createFileRoute('/preview')({

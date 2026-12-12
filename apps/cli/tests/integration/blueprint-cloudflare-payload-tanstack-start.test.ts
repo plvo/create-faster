@@ -305,21 +305,6 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
       expect(layout).toContain("'Content-Security-Policy': \"frame-ancestors 'self'\"");
     });
 
-    test('reads the content as the visitor, and the drafts only for a signed-in user', async () => {
-      const source = await readTextFile(web('src/lib/content.functions.ts'));
-      expect(source).toContain('overrideAccess: false');
-      expect(source).toContain('draft: user !== null');
-      expect(source).toContain('payload.auth(');
-    });
-
-    test('previews a draft for a signed-in editor who holds the secret, compared in constant time', async () => {
-      const source = await readTextFile(web('src/routes/preview.ts'));
-      expect(source).toContain('sameSecret(');
-      expect(source).toContain('payload.auth(');
-      expect(source).toContain('HttpOnly');
-      expect(await readTextFile(web('src/lib/same-secret.ts'))).toContain('timingSafeEqual');
-    });
-
     test('keeps Payload and its config out of the modules the browser loads', async () => {
       const sources = await Promise.all(
         ['src/lib/payload.ts', 'src/lib/content.functions.ts'].map((file) => readTextFile(web(file))),

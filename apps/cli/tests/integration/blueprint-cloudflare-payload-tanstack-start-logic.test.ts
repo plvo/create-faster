@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdir, symlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { cleanupTempDir, createTempDir, evaluateGeneratedModule, readTextFile, runCli } from './helpers';
@@ -10,7 +10,35 @@ setIntegrationTimeout();
 const REPO_NODE_MODULES = resolve(import.meta.dir, '../../../../node_modules');
 const PROJECT = 'payload-tanstack-logic';
 
+interface FakePayload {
+  auth: (args: { headers: Headers }) => Promise<{ user: { id: number } | null }>;
+  find: (args: Record<string, unknown>) => Promise<{ docs: Record<string, unknown>[] }>;
+  findGlobal: (args: unknown) => Promise<Record<string, unknown>>;
+}
+
+interface Request {
+  cookies: Record<string, string>;
+  payload: FakePayload;
+}
+
+declare global {
+  // biome-ignore lint/style/noVar: globalThis properties are declared with var
+  var __request: Request;
+}
+
 const STUBS: Record<string, string> = {
+  // createServerFn(options).validator(check).handler(run): the function a route calls with { data }.
+  'start-functions': `
+export const createServerFn = () => {
+  const chain = { validator: () => chain, handler: (run) => (input) => run({ data: input?.data }) };
+  return chain;
+};`,
+  // createFileRoute(path)(options): the options, which hold the handlers.
+  'router-route': 'export const createFileRoute = () => (options) => ({ options });',
+  'start-server': `
+export const getCookie = (name) => globalThis.__request.cookies[name];
+export const getRequest = () => ({ headers: new Headers() });`,
+  'payload-client': 'export const getPayloadClient = async () => globalThis.__request.payload;',
   payload: `
 export class APIError extends Error {
   constructor(message, status) {
@@ -63,6 +91,188 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
 
   afterAll(async () => {
     await cleanupTempDir(tempDir);
+  });
+
+  describe('what a visitor reads', () => {
+    interface Content {
+      getLayout: () => Promise<{ draft: boolean }>;
+      getPage: (input: { data: string }) => Promise<{ doc: Record<string, unknown> | null; draft: boolean }>;
+    }
+    let content: Content;
+    let finds: Record<string, unknown>[];
+    let authCalls: number;
+    let signedIn: { id: number } | null;
+
+    beforeAll(async () => {
+      content = await load<Content>('src/lib/content.functions.ts', {
+        '@/lib/draft-cookie': await path('src/lib/draft-cookie.ts'),
+        '@/lib/payload': await stub('payload-client'),
+        '@tanstack/react-start': await stub('start-functions'),
+        '@tanstack/react-start/server': await stub('start-server'),
+      });
+    });
+
+    beforeEach(() => {
+      finds = [];
+      authCalls = 0;
+      signedIn = null;
+      globalThis.__request = {
+        cookies: {},
+        payload: {
+          auth: async () => {
+            authCalls += 1;
+            return { user: signedIn };
+          },
+          find: async (args) => {
+            finds.push(args);
+            return { docs: [{ slug: 'about', title: args.draft ? 'About, draft' : 'About' }] };
+          },
+          findGlobal: async () => ({}),
+        },
+      };
+    });
+
+    test('a signed-in editor who asked for the drafts reads the draft, with their own access', async () => {
+      globalThis.__request.cookies = { 'site-draft': '1' };
+      signedIn = { id: 7 };
+
+      const page = await content.getPage({ data: 'about' });
+
+      expect(page).toMatchObject({ draft: true, doc: { title: 'About, draft' } });
+      expect(finds[0]).toMatchObject({ collection: 'pages', draft: true, overrideAccess: false, user: { id: 7 } });
+    });
+
+    test('a signed-in editor without the cookie reads the published version, and is not even asked who they are', async () => {
+      signedIn = { id: 7 };
+
+      const page = await content.getPage({ data: 'about' });
+
+      expect(page).toMatchObject({ draft: false, doc: { title: 'About' } });
+      expect(finds[0]).toMatchObject({ draft: false, overrideAccess: false, user: null });
+      expect(authCalls).toBe(0);
+    });
+
+    test('a forged cookie without a signed-in user reads the published version', async () => {
+      globalThis.__request.cookies = { 'site-draft': '1' };
+
+      const page = await content.getPage({ data: 'about' });
+
+      expect(page).toMatchObject({ draft: false, doc: { title: 'About' } });
+      expect(finds[0]).toMatchObject({ draft: false, overrideAccess: false, user: null });
+      expect(authCalls).toBe(1);
+    });
+
+    test('any other value of the cookie is no request for the drafts', async () => {
+      globalThis.__request.cookies = { 'site-draft': 'true' };
+      signedIn = { id: 7 };
+
+      expect(await content.getPage({ data: 'about' })).toMatchObject({ draft: false });
+      expect(authCalls).toBe(0);
+    });
+
+    test('the layout shows the draft banner to the editor who asked for the drafts, and to no one else', async () => {
+      expect(await content.getLayout()).toMatchObject({ draft: false });
+
+      globalThis.__request.cookies = { 'site-draft': '1' };
+      expect(await content.getLayout()).toMatchObject({ draft: false });
+
+      signedIn = { id: 7 };
+      expect(await content.getLayout()).toMatchObject({ draft: true });
+    });
+  });
+
+  describe('the previews', () => {
+    type Handler = (args: { request: Request }) => Promise<Response> | Response;
+    interface RouteModule {
+      Route: { options: { server: { handlers: { GET: Handler } } } };
+    }
+    const SECRET = 'preview-secret-of-the-test';
+    let preview: Handler;
+    let exitPreview: Handler;
+
+    const imports = async () => ({
+      '@/lib/draft-cookie': await path('src/lib/draft-cookie.ts'),
+      '@/lib/payload': await stub('payload-client'),
+      '@/lib/safe-redirect': await path('src/lib/safe-redirect.ts'),
+      '@/lib/same-secret': await path('src/lib/same-secret.ts'),
+      '@tanstack/react-router': await stub('router-route'),
+    });
+    const previewing = (query: string, origin = 'https://example.com') =>
+      preview({ request: new Request(`${origin}/preview?${query}`) });
+
+    beforeAll(async () => {
+      preview = (await load<RouteModule>('src/routes/preview.ts', await imports())).Route.options.server.handlers.GET;
+      exitPreview = (await load<RouteModule>('src/routes/exit-preview.ts', await imports())).Route.options.server.handlers.GET;
+    });
+
+    beforeEach(() => {
+      process.env.PREVIEW_SECRET = SECRET;
+      globalThis.__request = {
+        cookies: {},
+        payload: { auth: async () => ({ user: { id: 7 } }), find: async () => ({ docs: [] }), findGlobal: async () => ({}) },
+      };
+    });
+
+    afterAll(() => {
+      Reflect.deleteProperty(process.env, 'PREVIEW_SECRET');
+    });
+
+    test('turns the drafts on for a signed-in editor who holds the secret, with a cookie the page cannot read', async () => {
+      const response = await previewing(`path=/about&previewSecret=${SECRET}`);
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get('location')).toBe('/about');
+      expect(response.headers.get('set-cookie')).toBe('site-draft=1; Path=/; HttpOnly; SameSite=Lax; Secure');
+    });
+
+    test('does not mark the cookie Secure on a local http address', async () => {
+      const response = await previewing(`path=/&previewSecret=${SECRET}`, 'http://localhost:3000');
+
+      expect(response.headers.get('set-cookie')).toBe('site-draft=1; Path=/; HttpOnly; SameSite=Lax');
+    });
+
+    test.each([
+      ['no secret', 'path=/about'],
+      ['a wrong secret', 'path=/about&previewSecret=guess'],
+    ])('refuses %s and sets no cookie', async (_title, query) => {
+      const response = await previewing(query);
+
+      expect(response.status).toBe(403);
+      expect(response.headers.get('set-cookie')).toBeNull();
+    });
+
+    test('refuses everyone when the secret is not configured', async () => {
+      Reflect.deleteProperty(process.env, 'PREVIEW_SECRET');
+
+      expect((await previewing('path=/about&previewSecret=')).status).toBe(403);
+    });
+
+    test('refuses a visitor who is not signed in, and clears a cookie they hold', async () => {
+      globalThis.__request.payload.auth = async () => ({ user: null });
+
+      const response = await previewing(`path=/about&previewSecret=${SECRET}`);
+
+      expect(response.status).toBe(403);
+      expect(response.headers.get('set-cookie')).toContain('site-draft=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0');
+    });
+
+    test.each([
+      ['an address of another site', 'https://evil.example/about'],
+      ['a protocol-relative address', '//evil.example/about'],
+    ])('lands on no other site: %s', async (_title, path) => {
+      const response = await previewing(`path=${encodeURIComponent(path)}&previewSecret=${SECRET}`);
+
+      expect(response.status).toBe(400);
+      expect(response.headers.get('location')).toBeNull();
+    });
+
+    test('leaving the preview clears the cookie and goes to the home page', async () => {
+      const response = await exitPreview({ request: new Request('https://example.com/exit-preview') });
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get('location')).toBe('/');
+      expect(response.headers.get('set-cookie')).toBe('site-draft=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0');
+    });
   });
 
   describe('the users', () => {

@@ -257,12 +257,40 @@ describe.each(['bun', 'npm', 'pnpm'])('blueprint-cloudflare-payload-tanstack-sta
       expect(image.headers.get('content-type')).toContain('image/svg+xml');
     });
 
+    // A draft saved over a published page: the public site keeps the published version, the preview shows the draft.
+    async function expectDraftOverPublishedOnlyInPreview(cookies: string, authorization: Record<string, string>) {
+      const id = ((await (await get('/api/pages?where[slug][equals]=fresh-page')).json()) as { docs: { id: number }[] }).docs[0]?.id;
+      const layout = [{ blockType: 'callToAction', heading: 'Fresh page, edited draft', label: 'Go', href: '/' }];
+      const saved = await get(`/api/pages/${id}?draft=true`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authorization },
+        body: JSON.stringify({ layout, _status: 'draft' }),
+      });
+      expect(saved.status, await saved.text()).toBe(200);
+
+      for (const [who, headers] of [
+        ['anonymous', {}],
+        ['signed in, without the cookie', authorization],
+        ['the cookie, not signed in', { Cookie: cookies }],
+      ] as const) {
+        const html = await (await get('/fresh-page', { headers })).text();
+        expect(html, who).toContain('Fresh page heading');
+        expect(html, who).not.toContain('edited draft');
+      }
+      const preview = await (await get('/fresh-page', { headers: { Cookie: cookies, ...authorization } })).text();
+      expect(preview).toContain('Fresh page, edited draft');
+    }
+
     describeEditorApi({ projectDir: () => projectDir, webDir: () => webDir }, api);
 
     test('previews a draft for a signed-in editor who holds the preview secret, and for nobody else', async () => {
       const authorization = { Authorization: `JWT ${api.token()}` };
       const preview = (secret: string, headers: Record<string, string> = authorization) =>
         get(`/preview?path=/draft-only&previewSecret=${secret}`, { headers });
+
+      expect((await get('/draft-only', { headers: authorization })).status, 'signed in, without the draft cookie').toBe(404);
+      expect((await get('/sitemap.xml')).status).toBe(200);
+      expect(await (await get('/sitemap.xml')).text()).not.toContain('draft-only');
 
       expect((await preview('wrong')).status).toBe(403);
       expect((await preview(PREVIEW_SECRET, {})).status).toBe(403);
@@ -280,6 +308,8 @@ describe.each(['bun', 'npm', 'pnpm'])('blueprint-cloudflare-payload-tanstack-sta
       const page = await get('/draft-only', { headers: { Cookie: cookies, ...authorization } });
       expect(page.status).toBe(200);
       expect(await page.text()).toContain('Draft only heading');
+
+      await expectDraftOverPublishedOnlyInPreview(cookies, authorization);
 
       const exit = await get('/exit-preview');
       expect(exit.status).toBe(302);
