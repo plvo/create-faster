@@ -1,20 +1,17 @@
 {{!-- Hash parameter: urlVariable, the shell variable that holds the production URL (NEXT_PUBLIC_APP_URL when omitted); an app that reads the URL at run time takes it with its secrets and builds without it. --}}
 {{!-- The first deploy of a turborepo of Workers, as numbered steps: the production URL for the build, the secrets, and each app built and deployed. The first deploy of a Worker takes its secrets from a file, because the Worker does not exist yet and `wrangler secret put` cannot run. --}}
 {{#orderedSteps}}
+{{#with (orElse urlVariable "NEXT_PUBLIC_APP_URL") as |productionUrl|}}
 {{#step}}
-{{#if urlVariable}}
+{{#if ../urlVariable}}
 Give the deploy the production URL, as a shell variable: the secrets file of the Worker below takes it, and `.env` keeps the local one:
-
-   ```bash
-   export {{urlVariable}}=https://{{> cloudflare/worker-name appName=(deployAppDir)}}.<subdomain>.workers.dev
-   ```
 {{else}}
-Give the build the production URL, as a shell variable (it wins over `.env`). Next.js freezes `NEXT_PUBLIC_APP_URL` into the bundle:
+Give the build the production URL, as a shell variable (it wins over `.env`). Next.js freezes `{{productionUrl}}` into the bundle:
+{{/if}}
 
    ```bash
-   export NEXT_PUBLIC_APP_URL=https://{{> cloudflare/worker-name appName=(deployAppDir)}}.<subdomain>.workers.dev
+   export {{productionUrl}}=https://{{> cloudflare/worker-name appName=(deployAppDir) projectName=@root.projectName}}.<subdomain>.workers.dev
    ```
-{{/if}}
 {{/step}}
 {{#if (deploySecrets)}}
 {{#step}}
@@ -36,7 +33,6 @@ Give each secret a value in the shell, and keep each value (a password manager):
 {{/each}}
 {{/step}}
 {{/if}}
-{{#with (orElse urlVariable "NEXT_PUBLIC_APP_URL") as |productionUrl|}}
 {{#each @root.apps}}
 {{#step}}
 {{#if (eq stackName "nextjs")}}
