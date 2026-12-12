@@ -21,7 +21,7 @@ It starts from the shape of Payload's own Cloudflare template (`with-cloudflare-
 - Database: [→ Cloudflare D1](/docs/database/d1), **without an ORM**. Payload owns the schema and its migrations, so there is no `packages/db`, no Drizzle file and no `db:generate` script.
 - Deployment: [→ Cloudflare](/docs/deployment/cloudflare)
 
-Payload 3.x supports Next.js only, which is why there is no TanStack Start variant. `payload` and every `@payloadcms/*` package are pinned to one exact version, declared once in META (`PAYLOAD_VERSION`): Payload publishes them together and each adapter checks the version of the core.
+Payload 3.x supports Next.js only, which is why there is no TanStack Start variant. `payload` and every `@payloadcms/*` package are pinned to one exact version, 3.96.0, declared once in META (`PAYLOAD_VERSION`): Payload publishes them together and each adapter checks the version of the core. 3.93.0 is the lowest version the project runs on, because it is the first with the `auth.passwordHashIterations` option (see [Password hashing on Workers](#password-hashing-on-workers)).
 
 ## Architecture
 
@@ -105,6 +105,10 @@ The admin's preview button and live preview open `/next/preview`, which checks `
 ### First admin
 
 Payload lets the first visitor create a user while the users collection is empty, and a deployed Worker has a public address. `ensure-admin` creates the admin from `ADMIN_EMAIL` and `ADMIN_PASSWORD` when there is no user and does nothing otherwise. `ensure-admin:remote` does the same in the production database, before the first deploy; it requires a password of at least 12 characters. The credentials live in `.env.admin`, a file of its own, because OpenNext bundles every `.env*` file of the app into the Worker and a password has no place there.
+
+### Password hashing on Workers
+
+`payload.config.ts` sets `auth: { passwordHashIterations: 100000 }`. The runtime of Cloudflare caps PBKDF2 at 100,000 iterations and refuses more, so a password hashed with Payload's default of 600,000 iterations cannot sign in, nor create the first admin, on a deployed Worker ([payload#18274](https://github.com/payloadcms/payload/issues/18274)). Keep the option: each iteration count has its own hash prefix, so a hash made with a higher count still verifies elsewhere, but the Workers runtime refuses it. Local `dev` and `preview` run on workerd without that cap, so only a sign-in on a deployed Worker proves it works.
 
 ### Migrations
 
@@ -206,7 +210,7 @@ The blueprint declares them on the `web` app; `cron` receives none. `"type": "mo
 
 | Package | Version | Purpose |
 |---------|---------|---------|
-| `payload` | exact, `PAYLOAD_VERSION` | Payload core |
+| `payload` | exact, `PAYLOAD_VERSION` (3.96.0) | Payload core |
 | `@payloadcms/next` | exact, same version | Admin and API in Next.js |
 | `@payloadcms/ui` | exact, same version | Admin UI |
 | `@payloadcms/db-d1-sqlite` | exact, same version | D1 adapter |
@@ -216,6 +220,8 @@ The blueprint declares them on the `web` app; `cron` receives none. `"type": "mo
 | `@payloadcms/live-preview-react` | exact, same version | Live preview refresh |
 | `graphql` | `^16.8.1` | Peer of `@payloadcms/next` |
 | `tsx` | | Script runner, devDependency, under npm and pnpm only |
+
+The Cloudflare deployment and the Next.js stack pin the rest of the toolchain: `next` `^16.4.5`, `@opennextjs/cloudflare` `^1.21.0` and `wrangler` `^4.160.1`. `@opennextjs/cloudflare` 1.21.0 and `@payloadcms/next` 3.96.0 both peer on `next >=16.4.5`, so the range starts there.
 
 The blueprint also rules the install scripts of `sharp` and `unrs-resolver` as skipped (`installScripts` in META).
 
