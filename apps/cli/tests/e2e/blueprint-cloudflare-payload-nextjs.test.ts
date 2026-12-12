@@ -21,15 +21,13 @@ import {
  * npm and pnpm. Everything runs on the local D1 and R2 state of the generated repository: nothing reaches a Cloudflare
  * account.
  *
- * Signing in is the one step that payloadcms/payload#18274 breaks on Cloudflare: Payload 3.90 and later hash passwords with
- * 600,000 PBKDF2 iterations, and the runtime of Cloudflare refuses more than 100,000. Open-source workerd, which runs the
- * preview here, overrides its PBKDF2 check (`worker-factory.c++`, `test-fixture.c++`) and accepts any count, so neither the
- * preview nor `wrangler dev` can show it (cloudflare/workerd#7550, unmerged, would raise the production limit to 1,000,000).
- * The Node processes that hash a password for the first time (`ensure-admin`, the seed, the migration) therefore run with
- * `pbkdf2-limit.mjs` preloaded, which refuses more than 100,000 iterations as Cloudflare does: creating the first admin
- * fails for a release that hashes above it, and this file stays red until a release that does not is pinned.
- * `E2E_PBKDF2_LIMIT=off` runs the same tests without the preload, to see what else passes. The proof for a pinned release
- * is a sign-in on a deployed Worker.
+ * Cloudflare refuses a PBKDF2 derivation above 100,000 iterations and Payload hashes with 600,000 unless
+ * `auth.passwordHashIterations` says otherwise (payloadcms/payload#18274). Open-source workerd, which runs the preview here,
+ * overrides its PBKDF2 check (`worker-factory.c++`, `test-fixture.c++`) and accepts any count (cloudflare/workerd#7550), so
+ * neither the preview nor `wrangler dev` can show the cap. The Node processes that hash or check a password (`ensure-admin`,
+ * the seed, the migration, `dev`) therefore always run with `pbkdf2-limit.mjs` preloaded, which refuses more than 100,000
+ * iterations as Cloudflare does, and the sign-in in workerd first checks that the stored hash is the 100,000-iteration one
+ * (the count of a derivation comes from the prefix of the stored hash). The blueprint was not signed into on a deployed Worker.
  */
 
 const TIMEOUT_INSTALL = 400_000;
@@ -42,9 +40,9 @@ const STRICT_PNPM_MAJOR = 11;
 const FALLBACK_PNPM = ['env', 'pnpm_config_manage_package_manager_versions=false', 'npx', '--yes', 'pnpm@12'];
 
 const PBKDF2_LIMIT_PRELOAD = pathToFileURL(resolve(import.meta.dir, 'pbkdf2-limit.mjs')).href;
-/** The Node processes that hash a password run with the limit of Cloudflare, unless `E2E_PBKDF2_LIMIT=off`. */
-const PBKDF2_LIMIT: Record<string, string> =
-  process.env.E2E_PBKDF2_LIMIT === 'off' ? {} : { NODE_OPTIONS: `--import=${PBKDF2_LIMIT_PRELOAD}` };
+/** The Node processes that hash a password run with the limit of Cloudflare. */
+const PBKDF2_LIMIT: Record<string, string> = { NODE_OPTIONS: `--import=${PBKDF2_LIMIT_PRELOAD}` };
+const PASSWORD_HASH_PREFIX_OF_100K_ITERATIONS = 'pbkdf2-sha256-100k-v1:';
 
 /** Nothing here talks to an account: a token that no account accepts and no account id, in every command that could reach one. */
 const NO_CLOUDFLARE_ACCOUNT: Record<string, string> = {
@@ -97,6 +95,15 @@ function localDatabase(projectDir: string): Database {
   const file = files.find((candidate) => !candidate.startsWith('metadata'));
   if (!file) throw new Error(`no local D1 database under ${directory}`);
   return new Database(join(directory, file), { readonly: true });
+}
+
+function adminPasswordHash(projectDir: string): string {
+  const database = localDatabase(projectDir);
+  try {
+    return (database.query('SELECT hash FROM users WHERE email = ?').get(ADMIN_EMAIL) as { hash: string }).hash;
+  } finally {
+    database.close();
+  }
 }
 
 function count(projectDir: string, table: string): number {
@@ -274,7 +281,7 @@ describe.each(['bun', 'npm', 'pnpm'])('blueprint-cloudflare-payload-nextjs under
     const dev = await startServer([pm, 'run', 'dev'], webDir, {
       port: devPort,
       readyTimeout: TIMEOUT_PREVIEW,
-      env: { ...env, ...NO_CLOUDFLARE_ACCOUNT, PORT: String(devPort), NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${devPort}` },
+      env: { ...env, ...NO_CLOUDFLARE_ACCOUNT, ...PBKDF2_LIMIT, PORT: String(devPort), NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${devPort}` },
     });
     try {
       const home = await fetch(new URL('/', dev.url));
@@ -423,7 +430,8 @@ describe.each(['bun', 'npm', 'pnpm'])('blueprint-cloudflare-payload-nextjs under
       expect((await get('/api/media/file/anonymous.svg')).status).toBe(404);
     });
 
-    test('signs in with the seeded admin', async () => {
+    test('signs in with the seeded admin, whose password is stored with the iteration count Cloudflare accepts', async () => {
+      expect(adminPasswordHash(projectDir).startsWith(PASSWORD_HASH_PREFIX_OF_100K_ITERATIONS)).toBe(true);
       const response = await json('/api/users/login', {
         method: 'POST',
         body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
