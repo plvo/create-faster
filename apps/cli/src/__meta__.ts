@@ -2252,7 +2252,7 @@ export const META: Meta = {
       installScripts: { sharp: false, 'unrs-resolver': false },
     },
     'cloudflare-payload-tanstack-start': {
-      label: 'Payload CMS 4 beta, TanStack Start (Cloudflare)',
+      label: 'Payload CMS 4 beta (experimental), TanStack Start (Cloudflare)',
       hint: 'Experimental, not ready for production: Payload 4 beta and a public site on TanStack Start, with D1 and R2 on Cloudflare Workers',
       category: 'CMS',
       ...PAYLOAD_BLUEPRINT,

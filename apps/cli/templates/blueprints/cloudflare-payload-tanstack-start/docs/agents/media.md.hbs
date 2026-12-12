@@ -6,6 +6,8 @@ mono:
 ---
 # Media
 
+**Payload 4 is in beta and this blueprint is experimental: it is not ready for production.** The beta pinned in `apps/web/package.json` is `4.0.0-beta.14`; the procedure to move it is in [Payload on Workers](payload.md).
+
 Uploads go to the `media` collection (`apps/web/src/collections/Media.ts`) and are stored in the R2 bucket (`STORAGE`) by `@payloadcms/storage-r2`, at the root of the bucket. A file is served from `/api/media/file/<filename>`, through Payload.
 
 ## No `sharp`

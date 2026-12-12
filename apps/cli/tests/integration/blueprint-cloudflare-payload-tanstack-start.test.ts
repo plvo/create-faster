@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { META } from '../../src/__meta__';
 import { cleanupTempDir, createTempDir, expectInOrder, fileExists, filesUnder, readJsonFile, readTextFile, runCli } from './helpers';
 import { setIntegrationTimeout } from './timeout';
@@ -53,8 +53,11 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
       if (!blueprint) throw new Error(`${BLUEPRINT} is not in META`);
       expect(blueprint.category).toBe('CMS');
       expect('extends' in blueprint).toBe(false);
-      for (const text of [blueprint.label, blueprint.hint]) expect(text.toLowerCase()).toContain('beta');
-      expect(blueprint.hint.toLowerCase()).toContain('experimental');
+      for (const text of [blueprint.label, blueprint.hint]) {
+        expect(text.toLowerCase()).toContain('beta');
+        expect(text.toLowerCase()).toContain('experimental');
+      }
+      expect(blueprint.hint.toLowerCase()).toContain('not ready for production');
     });
   });
 
@@ -376,18 +379,21 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
   });
 
   describe('the README and the agent notes', () => {
-    const DOCUMENTS = ['README.md', 'docs/agents/payload.md', 'docs/agents/cloudflare-deploy.md'];
     const pinnedBeta = () => {
       const web = META.blueprints[BLUEPRINT]?.context.apps.find((app) => app.appName === 'web');
       return web?.packageJson?.dependencies?.payload as string;
     };
 
-    test.each(DOCUMENTS)('%s says it is a beta, experimental, not ready for production, and names the pinned beta', async (document) => {
-      const text = (await readTextFile(join(projectPath, document))).toLowerCase();
-      expect(text).toContain('beta');
-      expect(text).toContain('experimental');
-      expect(text).toContain('not ready for production');
-      expect(text).toContain(pinnedBeta());
+    test('the README and every agent note say it is a beta, experimental, not ready for production, and name the pinned beta', async () => {
+      const notes = (await filesUnder(join(projectPath, 'docs/agents'))).filter((file) => file.endsWith('.md'));
+      expect(notes.map((note) => basename(note)).sort()).toEqual(['cloudflare-deploy.md', 'media.md', 'payload.md']);
+      for (const document of [join(projectPath, 'README.md'), ...notes]) {
+        const text = (await readTextFile(document)).toLowerCase();
+        expect(text, document).toContain('beta');
+        expect(text, document).toContain('experimental');
+        expect(text, document).toContain('not ready for production');
+        expect(text, document).toContain(pinnedBeta());
+      }
     });
 
     test('give the bump procedure: the predefined migrations of the release notes, migrate:create, the types and the import map, the whole path', async () => {
