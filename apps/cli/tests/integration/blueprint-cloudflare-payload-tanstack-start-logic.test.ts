@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
 import { generatedModules } from './generated-modules';
 import { elementsOf, renderElementTree } from './helpers';
 import { describeMigrationsRegistered } from './payload-migrations';
@@ -37,6 +36,16 @@ export const createServerFn = () => {
 export const getCookie = (name) => globalThis.__request.cookies[name];
 export const getRequest = () => ({ headers: new Headers() });`,
   'payload-client': 'export const getPayloadClient = async () => globalThis.__request.payload;',
+  // What the blocks embed renders nothing, except the rich text, which renders the headings of its content.
+  'page-components': `export const LivePreviewListener = () => null, Media = () => null, Button = () => null, pathOf = () => '/';
+export const RichText = ({ data }) => data;`,
+  // The converters of the rich text get the default ones of Payload, and the stand-in of the rich text renders what they make.
+  'lexical-react': `export const LinkJSXConverter = () => ({});
+export const RichText = ({ converters, data }) => converters({ defaultConverters: {} }).heading({ node: data, nodesToJSX: ({ nodes }) => nodes });`,
+  'router-link': 'export const Link = ({ children }) => children;',
+  // The components, the server function and the stylesheet URLs of the layout: the test reads its route options only.
+  'layout-imports': 'export const DraftBanner = null, Footer = null, Header = null, NotFound = null, getLayout = null; export default "";',
+  router: 'export const createFileRoute = () => (options) => ({ options }); export const Outlet = () => null;',
 };
 
 describe('cloudflare-payload-tanstack-start generated logic', () => {
@@ -45,7 +54,7 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
     project: 'payload-tanstack-logic',
     stubs: STUBS,
   });
-  const { load, path, stub, tempDir, web } = modules;
+  const { load, path, stub, web } = modules;
 
   describe('what a visitor reads', () => {
     interface Content {
@@ -147,13 +156,7 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
 
     beforeAll(async () => {
       const react = await stub('react');
-      // What the blocks embed renders nothing, except the rich text, which renders the headings of its content.
-      const nothing = join(tempDir(), 'stubs', 'page-components.mjs');
-      await Bun.write(
-        nothing,
-        `export const LivePreviewListener = () => null, Media = () => null, Button = () => null, pathOf = () => '/';
-export const RichText = ({ data }) => data;`,
-      );
+      const nothing = await stub('page-components');
       const renderBlocks = await path(
         'src/components/render-blocks.tsx',
         { react, '@/components/media': nothing, '@/components/rich-text': nothing, '@repo/ui/components/ui/button': nothing },
@@ -165,13 +168,7 @@ export const RichText = ({ data }) => data;`,
         'tsx',
       ));
 
-      // The converters of the rich text get the default ones of Payload, and the stand-in of the rich text renders what they make.
-      const lexical = join(tempDir(), 'stubs', 'lexical-react.mjs');
-      await Bun.write(
-        lexical,
-        `export const LinkJSXConverter = () => ({});
-export const RichText = ({ converters, data }) => converters({ defaultConverters: {} }).heading({ node: data, nodesToJSX: ({ nodes }) => nodes });`,
-      );
+      const lexical = await stub('lexical-react');
       ({ RichText: richText } = await load<{ RichText: typeof richText }>(
         'src/components/rich-text.tsx',
         { react, '@/lib/paths': nothing, '@payloadcms/richtext-lexical/react': lexical },
@@ -218,8 +215,7 @@ export const RichText = ({ converters, data }) => converters({ defaultConverters
 
   describe('the 404 page', () => {
     test('is a centred section with one h1 that names the error, with no box around it', async () => {
-      const router = join(tempDir(), 'stubs', 'router-link.mjs');
-      await Bun.write(router, 'export const Link = ({ children }) => children;');
+      const router = await stub('router-link');
       const { NotFound } = await load<{ NotFound: () => unknown }>(
         'src/components/not-found.tsx',
         { '@tanstack/react-router': router, react: await stub('react') },
@@ -238,9 +234,7 @@ export const RichText = ({ converters, data }) => converters({ defaultConverters
 
   describe('the layout of the public site', () => {
     test('keeps the header and the footer for a while, so a navigation inside the site does not read them again', async () => {
-      // The components, the server function and the stylesheet URLs of the layout: the test reads its route options only.
-      const empty = join(tempDir(), 'stubs', 'layout-imports.mjs');
-      await Bun.write(empty, 'export const DraftBanner = null, Footer = null, Header = null, NotFound = null, getLayout = null; export default "";');
+      const empty = await stub('layout-imports');
       const stubs = Object.fromEntries(
         [
           '@/components/draft-banner',
@@ -252,8 +246,7 @@ export const RichText = ({ converters, data }) => converters({ defaultConverters
           '../styles/rich-text.css?url',
         ].map((specifier) => [specifier, empty]),
       );
-      const routerStub = join(tempDir(), 'stubs', 'router.mjs');
-      await Bun.write(routerStub, 'export const createFileRoute = () => (options) => ({ options }); export const Outlet = () => null;');
+      const routerStub = await stub('router');
       const { Route } = await load<{ Route: { options: { preloadStaleTime?: number; staleTime?: number } } }>(
         'src/routes/_frontend.tsx',
         { ...stubs, '@tanstack/react-router': routerStub, react: await stub('react') },
