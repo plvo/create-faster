@@ -23,5 +23,17 @@ export function describeMigrationsRegistered({ web }: GeneratedModules): void {
       expect(written.length).toBeGreaterThan(0);
       expect(registered).toEqual(written);
     });
+
+    test('run, and roll back, the migration of the name they carry', async () => {
+      const index = await readTextFile(web('src/migrations/index.ts'));
+      const importedFrom = new Map([...index.matchAll(/import \* as (\w+) from '\.\/([^']+)'/g)].map((match) => [match[1], match[2]]));
+      const entries = [...index.matchAll(/up:\s*(\w+)\.up,\s*down:\s*(\w+)\.down,\s*name:\s*'([^']+)'/g)];
+
+      expect(entries).toHaveLength((index.match(/name:\s*'/g) ?? []).length);
+      for (const [, up, down, name] of entries) {
+        expect(importedFrom.get(up as string), `up of ${name}`).toBe(name);
+        expect(importedFrom.get(down as string), `down of ${name}`).toBe(name);
+      }
+    });
   });
 }
