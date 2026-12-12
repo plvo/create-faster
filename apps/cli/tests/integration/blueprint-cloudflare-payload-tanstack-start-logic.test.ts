@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { randomUUID } from 'node:crypto';
 import { mkdir, symlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
@@ -30,10 +31,8 @@ interface RequestState {
   payload: FakePayload;
 }
 
-declare global {
-  // biome-ignore lint/style/noVar: globalThis properties are declared with var
-  var __request: RequestState;
-}
+/** The state the stand-ins of the generated modules read; the modules under test run in this process. */
+const state = globalThis as typeof globalThis & { __request: RequestState };
 
 const STUBS: Record<string, string> = {
   // createServerFn(options).validator(check).handler(run): the function a route calls with { data }.
@@ -126,7 +125,7 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
       finds = [];
       authCalls = 0;
       signedIn = null;
-      globalThis.__request = {
+      state.__request = {
         cookies: {},
         payload: {
           auth: async () => {
@@ -143,7 +142,7 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
     });
 
     test('a signed-in editor who asked for the drafts reads the draft, with their own access', async () => {
-      globalThis.__request.cookies = { 'site-draft': '1' };
+      state.__request.cookies = { 'site-draft': '1' };
       signedIn = { id: 7 };
 
       const page = await content.getPage({ data: 'about' });
@@ -163,7 +162,7 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
     });
 
     test('a forged cookie without a signed-in user reads the published version', async () => {
-      globalThis.__request.cookies = { 'site-draft': '1' };
+      state.__request.cookies = { 'site-draft': '1' };
 
       const page = await content.getPage({ data: 'about' });
 
@@ -173,7 +172,7 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
     });
 
     test('any other value of the cookie is no request for the drafts', async () => {
-      globalThis.__request.cookies = { 'site-draft': 'true' };
+      state.__request.cookies = { 'site-draft': 'true' };
       signedIn = { id: 7 };
 
       expect(await content.getPage({ data: 'about' })).toMatchObject({ draft: false });
@@ -183,7 +182,7 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
     test('the layout shows the draft banner to the editor who asked for the drafts, and to no one else', async () => {
       expect(await content.getLayout()).toMatchObject({ draft: false });
 
-      globalThis.__request.cookies = { 'site-draft': '1' };
+      state.__request.cookies = { 'site-draft': '1' };
       expect(await content.getLayout()).toMatchObject({ draft: false });
 
       signedIn = { id: 7 };
@@ -289,7 +288,7 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
 
     beforeEach(() => {
       process.env.PREVIEW_SECRET = SECRET;
-      globalThis.__request = {
+      state.__request = {
         cookies: {},
         payload: { auth: async () => ({ user: { id: 7 } }), find: async () => ({ docs: [] }), findGlobal: async () => ({}) },
       };
@@ -330,7 +329,7 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
     });
 
     test('refuses a visitor who is not signed in, and clears a cookie they hold', async () => {
-      globalThis.__request.payload.auth = async () => ({ user: null });
+      state.__request.payload.auth = async () => ({ user: null });
 
       const response = await previewing(`path=/about&previewSecret=${SECRET}`);
 
@@ -443,16 +442,18 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
       ({ adminCredentials } = await load<{ adminCredentials: typeof adminCredentials }>('scripts/admin-credentials.ts'));
     });
 
-    const credentials = { ADMIN_EMAIL: 'a@example.com', ADMIN_PASSWORD: 'a'.repeat(12) };
+    const password = randomUUID();
+    const shortPassword = 'x'.repeat(3);
+    const credentials = { ADMIN_EMAIL: 'a@example.com', ADMIN_PASSWORD: password };
 
     test('takes the email and password of the environment', () => {
-      expect(adminCredentials(credentials, '.env.admin')).toEqual({ email: 'a@example.com', password: 'a'.repeat(12) });
+      expect(adminCredentials(credentials, '.env.admin')).toEqual({ email: 'a@example.com', password });
     });
 
     test.each([
       ['both', {}],
       ['the password', { ADMIN_EMAIL: 'a@example.com' }],
-      ['the email', { ADMIN_PASSWORD: 'a'.repeat(12) }],
+      ['the email', { ADMIN_PASSWORD: password }],
       ['both, empty', { ADMIN_EMAIL: '', ADMIN_PASSWORD: '' }],
     ])('names the file when %s is missing', (_title, env) => {
       expect(adminCredentials(env, '.env.admin')).toEqual({
@@ -467,9 +468,11 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
         error: expect.stringContaining('at least 12 characters'),
       });
       expect(adminCredentials({ ...remote, ADMIN_PASSWORD: 'x'.repeat(12) }, '.env.admin')).toMatchObject({ email: 'a@example.com' });
-      expect(adminCredentials({ ...credentials, ADMIN_PASSWORD: 'x' }, '.env.admin')).toMatchObject({ password: 'x' });
-      expect(adminCredentials({ ...credentials, ADMIN_PASSWORD: 'x', PAYLOAD_CLOUDFLARE_REMOTE: 'false' }, '.env.admin')).toMatchObject({
-        password: 'x',
+      expect(adminCredentials({ ...credentials, ADMIN_PASSWORD: shortPassword }, '.env.admin')).toMatchObject({
+        password: shortPassword,
+      });
+      expect(adminCredentials({ ...credentials, ADMIN_PASSWORD: shortPassword, PAYLOAD_CLOUDFLARE_REMOTE: 'false' }, '.env.admin')).toMatchObject({
+        password: shortPassword,
       });
     });
   });
