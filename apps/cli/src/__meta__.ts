@@ -5,6 +5,7 @@ import type {
   EnvVar,
   FirstRunStep,
   Meta,
+  MetaBlueprint,
   PackageJsonConfig,
   PostGenerateStep,
 } from '@/types/meta';
@@ -186,6 +187,17 @@ const PAYLOAD_FIRST_RUN = [
 const ADD_SAMPLE_CONTENT = { description: 'Add the sample pages, posts and media', commands: [{ script: 'db:seed' }] };
 // Payload writes them (`generate:types`, `generate:importmap`, `migrate:create`) and the committed copy must match.
 const PAYLOAD_GENERATED_FILES = ['**/src/payload-types.ts', '**/importMap.js', '**/src/migrations/*'];
+// What both Payload blueprints tell about their scripts, their first run, the files Payload writes and their seed.
+const PAYLOAD_BLUEPRINT: Pick<MetaBlueprint, 'scriptDescriptions' | 'firstRun' | 'generatedFiles' | 'seed'> = {
+  scriptDescriptions: PAYLOAD_SCRIPTS,
+  firstRun: [...PAYLOAD_FIRST_RUN, ADD_SAMPLE_CONTENT],
+  generatedFiles: PAYLOAD_GENERATED_FILES,
+  seed: {
+    rows: ['pages', 'posts', 'media', 'site settings'],
+    deletes: 'never',
+    file: 'apps/web/scripts/seed.ts',
+  },
+};
 const forwardedToWebAll = (scripts: string[]) =>
   Object.fromEntries(scripts.map((script) => [script, forwardedToWeb(script)]));
 const PAYLOAD_ROOT_SCRIPTS = [
@@ -2179,14 +2191,7 @@ export const META: Meta = {
       label: 'Payload CMS (Cloudflare)',
       hint: 'Payload CMS with a public site on Cloudflare Workers: D1, R2 media, drafts and preview, and a backup cron Worker',
       category: 'CMS',
-      scriptDescriptions: PAYLOAD_SCRIPTS,
-      firstRun: [...PAYLOAD_FIRST_RUN, ADD_SAMPLE_CONTENT],
-      generatedFiles: PAYLOAD_GENERATED_FILES,
-      seed: {
-        rows: ['pages', 'posts', 'media', 'site settings'],
-        deletes: 'never',
-        file: 'apps/web/scripts/seed.ts',
-      },
+      ...PAYLOAD_BLUEPRINT,
       agentArchitecture: [
         'Content-managed site on Cloudflare: a Next.js (OpenNext) web app that serves the Payload admin',
         'at `/admin`, its REST API at `/api` and the public site, plus a Hono cron Worker (Turborepo).',
@@ -2250,14 +2255,7 @@ export const META: Meta = {
       label: 'Payload CMS 4 beta, TanStack Start (Cloudflare)',
       hint: 'Experimental, not ready for production: Payload 4 beta and a public site on TanStack Start, with D1 and R2 on Cloudflare Workers',
       category: 'CMS',
-      scriptDescriptions: PAYLOAD_SCRIPTS,
-      firstRun: [...PAYLOAD_FIRST_RUN, ADD_SAMPLE_CONTENT],
-      generatedFiles: PAYLOAD_GENERATED_FILES,
-      seed: {
-        rows: ['pages', 'posts', 'media', 'site settings'],
-        deletes: 'never',
-        file: 'apps/web/scripts/seed.ts',
-      },
+      ...PAYLOAD_BLUEPRINT,
       agentArchitecture: [
         'Content-managed site on Cloudflare, on Payload 4 BETA (experimental, not ready for production): a TanStack Start',
         'web app that serves the Payload admin at `/admin`, its REST API at `/api` and the public site, plus a Hono cron',
