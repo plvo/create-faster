@@ -24,7 +24,7 @@ const FALLBACK_PNPM = ['env', 'pnpm_config_manage_package_manager_versions=false
 const PBKDF2_LIMIT_PRELOAD = pathToFileURL(resolve(import.meta.dir, 'pbkdf2-limit.mjs')).href;
 /** The Node processes that hash a password run with the limit of Cloudflare. */
 export const PBKDF2_LIMIT: Record<string, string> = { NODE_OPTIONS: `--import=${PBKDF2_LIMIT_PRELOAD}` };
-export const PASSWORD_HASH_PREFIX_OF_100K_ITERATIONS = 'pbkdf2-sha256-100k-v1:';
+const PASSWORD_HASH_PREFIX_OF_100K_ITERATIONS = 'pbkdf2-sha256-100k-v1:';
 
 /** Nothing here talks to an account: a token that no account accepts and no account id, in every command that could reach one. */
 export const NO_CLOUDFLARE_ACCOUNT: Record<string, string> = {
@@ -57,7 +57,7 @@ export function localDatabase(projectDir: string): Database {
   return new Database(join(directory, file), { readonly: true });
 }
 
-export function adminPasswordHash(projectDir: string): string {
+function adminPasswordHash(projectDir: string): string {
   const database = localDatabase(projectDir);
   try {
     return (database.query('SELECT hash FROM users WHERE email = ?').get(ADMIN_EMAIL) as { hash: string }).hash;
@@ -108,7 +108,7 @@ export async function fillSecrets(file: string, values: Record<string, string>):
 }
 
 /** Run by `payload run`: the Local API takes a file without the multipart parser, so only the hook of the collection stops it. */
-export const largeMediaScript = (accessOptions: string): string => `import { getPayloadClient } from '@/lib/payload';
+const largeMediaScript = (accessOptions: string): string => `import { getPayloadClient } from '@/lib/payload';
 
 const payload = await getPayloadClient();
 const padding = ' '.repeat(21 * 1024 * 1024);
