@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { META } from '../../src/__meta__';
-import { cleanupTempDir, createTempDir, fileExists, filesUnder, readJsonFile, readTextFile, runCli } from './helpers';
+import { cleanupTempDir, createTempDir, expectInOrder, fileExists, filesUnder, readJsonFile, readTextFile, runCli } from './helpers';
 import { setIntegrationTimeout } from './timeout';
 
 setIntegrationTimeout();
@@ -135,6 +135,24 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
 
     test('installs no sharp: no image library runs on workerd', () => {
       expect(dependencies).not.toHaveProperty('sharp');
+    });
+
+    test('defines the Payload, migration, first-admin and seed scripts, and the root forwards them', async () => {
+      for (const script of [
+        'payload',
+        'generate:types',
+        'generate:importmap',
+        'migrate',
+        'migrate:create',
+        'ensure-admin',
+        'db:seed',
+        'db:migrate:remote',
+        'ensure-admin:remote',
+      ]) {
+        expect(pkg.scripts, script).toHaveProperty([script]);
+      }
+      const root = await readJsonFile<PackageJsonShape>(join(projectPath, 'package.json'));
+      expect(root.scripts?.['db:seed']).toContain('cd apps/web');
     });
 
     test('is an ES module and builds through the Payload CLI', () => {
@@ -347,6 +365,90 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
 
     test('never pushes the schema: it only changes through committed migrations', () => {
       expect(source).toMatch(/sqliteD1Adapter\(\{[^}]*push:\s*false/s);
+    });
+  });
+
+  describe('scripts', () => {
+    test('the seed adds what is missing with the access rules off and deletes nothing', async () => {
+      const seed = await readTextFile(web('scripts/seed.ts'));
+      expect(seed).toContain("from '@/lib/payload'");
+      expect(seed).not.toMatch(/\.delete(Many)?\(|collection: '[a-z]+', where: \{\s*id/);
+      expect(seed.match(/overrideAccess: true/g)?.length).toBeGreaterThanOrEqual(8);
+      expect(seed).toContain("await ensurePage(payload, 'home'");
+    });
+  });
+
+  describe('the README and the agent notes', () => {
+    const DOCUMENTS = ['README.md', 'docs/agents/payload.md', 'docs/agents/cloudflare-deploy.md'];
+    const pinnedBeta = () => {
+      const web = META.blueprints[BLUEPRINT]?.context.apps.find((app) => app.appName === 'web');
+      return web?.packageJson?.dependencies?.payload as string;
+    };
+
+    test.each(DOCUMENTS)('%s says it is a beta, experimental, not ready for production, and names the pinned beta', async (document) => {
+      const text = (await readTextFile(join(projectPath, document))).toLowerCase();
+      expect(text).toContain('beta');
+      expect(text).toContain('experimental');
+      expect(text).toContain('not ready for production');
+      expect(text).toContain(pinnedBeta());
+    });
+
+    test('give the bump procedure: the predefined migrations of the release notes, migrate:create, the types and the import map, the whole path', async () => {
+      for (const document of ['README.md', 'docs/agents/payload.md']) {
+        const text = await readTextFile(join(projectPath, document));
+        const procedure = text.slice(text.indexOf('release notes of every beta'));
+        expectInOrder(procedure, ['predefined migration', 'migrate:create', 'generate:types', 'generate:importmap', 'sign in']);
+      }
+    });
+
+    test('state the Node floor of Payload 4 and the Workers Paid plan', async () => {
+      const readme = await readTextFile(join(projectPath, 'README.md'));
+      expect(readme).toContain('^24.22.3 || >=26.13.1');
+      expect(readme).toContain('Workers Paid plan');
+    });
+
+    test('order the provisioning, the production URL, the first deploy and the first admin: no deploy before the secrets', async () => {
+      const readme = await readTextFile(join(projectPath, 'README.md'));
+      expectInOrder(readme, [
+        `wrangler d1 create ${PROJECT}-db`,
+        'REPLACE_WITH_D1_DATABASE_ID',
+        `wrangler r2 bucket create ${PROJECT}-storage`,
+        `wrangler r2 bucket create ${PROJECT}-backups`,
+        'bun run migrate\n',
+        'bun run ensure-admin\n',
+        'bun run db:seed\n',
+        'bun run db:migrate:remote',
+        'bun run ensure-admin:remote',
+        '### Production URL',
+        '### First deploy',
+        'export APP_URL=',
+        'export PAYLOAD_SECRET=$(openssl rand -base64 32)',
+        'export BACKUP_TRIGGER_TOKEN=$(openssl rand -base64 32)',
+        'bun run deploy --secrets-file .prod.env',
+        '### First admin',
+      ]);
+      expect(readme).not.toContain('NEXT_PUBLIC_APP_URL');
+      expect(readme).not.toContain('build:cf');
+      expect(readme).toContain('"$APP_URL" > apps/web/.prod.env');
+    });
+
+    test('create no bucket for a page cache: there is none', async () => {
+      const readme = await readTextFile(join(projectPath, 'README.md'));
+      expect(readme.match(/wrangler r2 bucket create/g)).toHaveLength(2);
+    });
+
+    test('carry the first deploy in the README when there are no agent notes', async () => {
+      const dir = await createTempDir();
+      try {
+        const result = await runCli(['no-notes', '--blueprint', BLUEPRINT, '--no-agent-context', '--no-git', '--no-install', '--pm', 'bun'], dir);
+        expect(result.exitCode, result.stderr).toBe(0);
+        const readme = await readTextFile(join(dir, 'no-notes/README.md'));
+        expect(readme).toContain('--secrets-file .prod.env');
+        expect(readme).not.toContain('docs/agents');
+        expect(await fileExists(join(dir, 'no-notes/docs/agents'))).toBe(false);
+      } finally {
+        await cleanupTempDir(dir);
+      }
     });
   });
 });

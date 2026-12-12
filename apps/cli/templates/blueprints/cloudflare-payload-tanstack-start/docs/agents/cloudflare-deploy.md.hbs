@@ -1,0 +1,58 @@
+---
+path: docs/agents/cloudflare-deploy.md
+mono:
+  scope: root
+  path: docs/agents/cloudflare-deploy.md
+---
+# Cloudflare deploy
+
+**Payload 4 is in beta and this blueprint is experimental: it is not ready for production.** The beta pinned in `apps/web/package.json` is `4.0.0-beta.14`; the procedure to move it is in [Payload on Workers](payload.md).
+
+Two Workers ship from this repo: the **web** app (`apps/web`, TanStack Start: the Payload admin, its API and the public site) and the **cron** Worker (`apps/cron`, Hono: the daily backup). Both bind the same D1 database (`DB`). `web` binds the media bucket (`STORAGE`); `cron` binds the backups bucket (`BACKUPS`) and nothing else of R2.
+
+Nothing in this repo reaches your Cloudflare account unless you ask for it: `dev`, `build` and `preview` run on local D1 and R2 state, and only the commands below that say "remote" or "deploy" use your login. `apps/web/wrangler.jsonc` marks `DB` and `STORAGE` as `"remote": true`, which only the `:remote` scripts act on (`PAYLOAD_CLOUDFLARE_REMOTE=true`, which the scripts set): the Vite plugin runs with `remoteBindings: false`.
+
+**The Workers Paid plan is needed in practice.** The Free plan allows 10 ms of CPU per request and 50 D1 queries per invocation, which an admin request exceeds.
+
+Payload 4 needs Node `^24.22.3 || >=26.13.1`, here and in CI.
+
+## One-time provisioning
+
+{{> cloudflare/d1-provisioning}}
+
+`apps/web/wrangler.jsonc` lists `PAYLOAD_SECRET`, `PREVIEW_SECRET` and `APP_URL` under `secrets.required`, and `apps/cron/wrangler.jsonc` lists `BACKUP_TRIGGER_TOKEN`: a deploy fails until each is set. The first deploy below sets them; afterwards change one with `{{#inDirectory "apps" "web"}}{{installedBinaryRunner}} wrangler secret put PAYLOAD_SECRET{{/inDirectory}}`.
+
+## Production URL and first deploy
+
+{{> blueprints/cloudflare-payload-tanstack-start/deploy}}
+
+`robots.txt` disallows everything on a `workers.dev` address and on `localhost`, so the site is not indexed until it is served from a custom domain: set that domain as `APP_URL`.
+
+## First admin
+
+{{> payload/first-admin-text}}
+
+## Backups
+
+The cron Worker dumps every table of the database to the backups bucket each day: one NDJSON object per table (more when a table is large) and a `manifest.json`, under `backups/<date>/<time>/`. `_cf_*` and `sqlite_*` tables are left out (D1 refuses to read the first). The media are not copied: they are already in the media bucket, and the `media` table of the dump is their index. Backups older than `BACKUP_RETENTION_DAYS` (30, a var of `apps/cron/wrangler.jsonc`) are deleted by the next run; a value that is not a whole number of days, 1 or more, stops the run before it writes or deletes anything. D1 Time Travel rewinds the whole database to any point of the last 30 days and covers nothing of R2.
+
+A run reads the tables in pages of 2,000 rows, one D1 query per page, in one invocation. D1 counts the queries of an invocation (1,000 on the Workers Paid plan, 50 on the Free plan), so a database of more than about two million rows in total needs a run split by table.
+
+To run one now, with the token you stored at the first deploy (`BACKUP_TRIGGER_TOKEN`; Cloudflare never shows a secret again, so set a new one with `wrangler secret put` if you lost it):
+
+```bash
+curl -X POST -H "Authorization: Bearer $BACKUP_TRIGGER_TOKEN" https://{{projectName}}-cron.<subdomain>.workers.dev/backup/run
+```
+
+Locally, `{{#inDirectory "apps" "cron"}}{{runScript "dev"}}{{/inDirectory}}` serves the Worker on port {{appPort "cron"}} over the same local state as the web app, and the same request with the token of `apps/cron/.env` writes a backup to the local backups bucket. Fire the schedule itself, without waiting for 03:00: `curl -X POST "http://localhost:{{appPort "cron"}}/cdn-cgi/local/explorer/api/local/scheduled?worker={{projectName}}-cron" -H 'Content-Type: application/json' -d '{"cron":"0 3 * * *"}'`.
+
+## Local development
+
+- `cp apps/web/.env.example apps/web/.env`, `cp apps/web/.env.admin.example apps/web/.env.admin` and `cp apps/cron/.env.example apps/cron/.env`, then fill the generated secrets with values for local use only (the README first-run steps give the command). `APP_URL` of `apps/web/.env` is the address you open the site at.
+- `{{runScript "migrate"}}`, `{{runScript "ensure-admin"}}` and `{{runScript "db:seed"}}` once: the tables, the admin and the sample content, in the local D1 and R2 under `.wrangler/v3` at the root of the repository (the Vite plugin and the Payload CLI share it through `PAYLOAD_CLOUDFLARE_PERSIST_TO=../../.wrangler`, which the scripts set).
+- `{{runScript "dev"}}` runs `vite dev` for the web app (with a heap of 6 GiB: the admin and the Worker compile in one process, and Node's default heap runs out on the first admin load) and the cron Worker under `wrangler dev`, over that state.
+- `{{runScript "build"}}` runs `payload build`, which bundles the admin and the Worker, and `vite preview` serves that build in workerd: set `APP_URL` to the address of the preview. Run `build` again after a change.
+
+## Build-time vs runtime
+
+The bindings and the secrets are runtime: Payload reads them when it starts, through `import { env } from 'cloudflare:workers'` (the Payload CLI provides that module through Wrangler's platform proxy), and the Worker reads `PREVIEW_SECRET` and `APP_URL` from `process.env`, which the `nodejs_compat` flag fills from the bindings. Nothing is frozen into the build. See [Payload on Workers](payload.md) for the migrations and the routes, and [Media](media.md) for the uploads.

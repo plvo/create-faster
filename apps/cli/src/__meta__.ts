@@ -2250,9 +2250,14 @@ export const META: Meta = {
       label: 'Payload CMS 4 beta, TanStack Start (Cloudflare)',
       hint: 'Experimental, not ready for production: Payload 4 beta and a public site on TanStack Start, with D1 and R2 on Cloudflare Workers',
       category: 'CMS',
-      scriptDescriptions: PAYLOAD_SCRIPTS.filter((description) => description !== ADD_MISSING_SAMPLE_CONTENT),
-      firstRun: PAYLOAD_FIRST_RUN,
+      scriptDescriptions: PAYLOAD_SCRIPTS,
+      firstRun: [...PAYLOAD_FIRST_RUN, ADD_SAMPLE_CONTENT],
       generatedFiles: PAYLOAD_GENERATED_FILES,
+      seed: {
+        rows: ['pages', 'posts', 'media', 'site settings'],
+        deletes: 'never',
+        file: 'apps/web/scripts/seed.ts',
+      },
       agentArchitecture: [
         'Content-managed site on Cloudflare, on Payload 4 BETA (experimental, not ready for production): a TanStack Start',
         'web app that serves the Payload admin at `/admin`, its REST API at `/api` and the public site, plus a Hono cron',
@@ -2297,6 +2302,7 @@ export const META: Meta = {
                 migrate: `${PAYLOAD_TANSTACK_CLI} migrate`,
                 'migrate:create': `${PAYLOAD_TANSTACK_CLI} migrate:create`,
                 'ensure-admin': `${PAYLOAD_TANSTACK_CLI} run scripts/ensure-admin.ts`,
+                'db:seed': `${PAYLOAD_TANSTACK_CLI} run scripts/seed.ts`,
                 'db:migrate:remote': `${PAYLOAD_REMOTE} ${PAYLOAD_TANSTACK_CLI} migrate`,
                 'ensure-admin:remote': `${PAYLOAD_REMOTE} ${PAYLOAD_TANSTACK_CLI} run scripts/ensure-admin.ts`,
               },
@@ -2323,7 +2329,7 @@ export const META: Meta = {
         // The same React as the app: two copies in one install break hooks.
         ui: { dependencies: { react: PAYLOAD_BETA_REACT_VERSION } },
       },
-      rootPackageJson: { scripts: forwardedToWebAll(PAYLOAD_ROOT_SCRIPTS.filter((script) => script !== 'db:seed')) },
+      rootPackageJson: { scripts: forwardedToWebAll(PAYLOAD_ROOT_SCRIPTS) },
       installScripts: { sharp: false, 'unrs-resolver': false },
     },
     'showcase-nextjs': {

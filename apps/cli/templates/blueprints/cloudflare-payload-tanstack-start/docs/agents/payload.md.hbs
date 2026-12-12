@@ -1,0 +1,115 @@
+---
+path: docs/agents/payload.md
+mono:
+  scope: root
+  path: docs/agents/payload.md
+---
+# Payload on Workers
+
+**Payload 4 is in beta and this blueprint is experimental: it is not ready for production.** Payload supports TanStack Start from version 4 only, and every beta so far changed the SQL schema, a peer version or the generated types. `payload` and every `@payloadcms/*` package are pinned to one exact beta (`4.0.0-beta.14`) in `apps/web/package.json`.
+
+Payload runs inside the TanStack Start app of `apps/web`: the admin is at `/admin`, its REST API at `/api`, and the public site reads the content through the Local API in server functions (no HTTP round trip). The database is Cloudflare D1, the media are in R2, and Payload owns the schema: there is no ORM package and no Drizzle file in this project.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Payload config: bindings, plugins, upload limits | `apps/web/src/payload.config.ts` |
+| Collections and the global | `apps/web/src/collections/`, `apps/web/src/globals/` |
+| Page blocks | `apps/web/src/blocks/index.ts`, rendered by `apps/web/src/components/render-blocks.tsx` |
+| Reads of the public site (server functions) | `apps/web/src/lib/content.functions.ts` |
+| Public site | `apps/web/src/routes/_frontend/`, its layout `apps/web/src/routes/_frontend.tsx` |
+| Draft preview and sitemap | `apps/web/src/routes/preview.ts`, `exit-preview.ts`, `sitemap[.]xml.ts`, `robots[.]txt.ts` |
+| Admin and REST routes (written by Payload) | `apps/web/src/routes/_payload/`, `apps/web/src/routes/_payload.tsx` |
+| Vite config (`withPayload`, the Cloudflare plugin) | `apps/web/vite.config.ts` |
+| Migrations and their snapshots | `apps/web/src/migrations/` |
+| Admin scripts | `apps/web/scripts/` |
+
+Payload owns the files under `routes/_payload/` and the import map in it: regenerate them rather than editing them. The routes stay in `src/routes`, where the stack puts them (`routesDirectory: 'routes'` in `vite.config.ts`, with an explicit `importMapFile` in the config). The root route (`routes/__root.tsx`) loads no stylesheet: the site loads its own from the `_frontend` layout and the admin loads its own, so the reset of Tailwind never reaches the admin.
+
+## Content model
+
+- **Pages** (`pages`): title, slug, `layout` made of blocks (hero, rich text, media, call to action), SEO fields, `publishedAt`. The page with the slug `home` is served at `/`, and `/home` answers 404.
+- **Posts** (`posts`): title, slug, excerpt, cover, rich text, SEO fields, `publishedAt` (indexed: the list sorts on it). Listed at `/posts`.
+- **Media** (`media`): images with a required `alt`. `focalX` and `focalY` (percent) say where an image is framed, because Workers cannot crop (see `media.md`).
+- **Users** (`users`): editors. Every user has access to the whole admin, and the last user cannot be deleted: an empty collection lets the next visitor create the first one.
+- **Site settings** (global `site-settings`): the site name, the links of the header and the text of the footer.
+
+Pages and posts have drafts, autosave and at most 50 versions per document (`versions.maxPerDoc`: without it a document keeps a full copy of every array row on each save and the versions table grows without bound). Payload 4 versions every collection and global and tracks their authors unless told otherwise, so Users, Media and the global set `versions: false`. Anyone reads a published document; a signed-in user also reads the drafts. The slug is a `type: 'slug'` field (Payload 4 has no `slugField()`). SEO fields and their tab come from `seoPlugin` (its endpoints are admin-only in Payload 4); the `tabs` field must stay the first field of Pages and Posts, because the plugin appends its tab to the first one.
+
+Keep array fields small. The D1 adapter replaces an array by deleting its rows and inserting them again, one statement at a time and without a transaction, so a write that is interrupted halfway loses rows (payloadcms/payload#15219). That is why the blocks hold flat fields and the navigation of the site settings stops at 8 links.
+
+GraphQL is disabled (`graphQL.disable`): it is not guaranteed to run on workerd (payloadcms/payload#17771, cloudflare/workerd#5175), the site reads through the Local API, and the surface of the API stays smaller. The `graphql` package stays because `@payloadcms/tanstack-start` peers on it.
+
+The Local API of Payload 4 applies the access rules unless `overrideAccess: true` is passed: the scripts (`ensure-admin`, `db:seed`) pass it, because nobody is signed in there, and the reads of the site pass `overrideAccess: false` with the user explicitly, so a read never goes beyond what the visitor may see.
+
+## Bindings and secrets
+
+`apps/web/wrangler.jsonc` binds `DB` (D1) and `STORAGE` (R2, the media at the root of the bucket). The backups are in another bucket that only `apps/cron` binds. `payload.config.ts` reads the bindings from `import { env } from 'cloudflare:workers'`: in the deployed Worker and in `vite dev` and `vite preview` (Cloudflare Vite plugin) they come from workerd, and in the Payload CLI from Wrangler's `getPlatformProxy`, over the local state in `.wrangler/v3` at the root of the repository (`PAYLOAD_CLOUDFLARE_PERSIST_TO=../../.wrangler`, set by the scripts). It reaches your Cloudflare account only when `PAYLOAD_CLOUDFLARE_REMOTE=true`, which the `:remote` scripts set; the committed `wrangler.jsonc` marks `DB` and `STORAGE` `"remote": true` for that, and the Vite plugin runs with `remoteBindings: false`.
+
+`APP_URL` is the origin the site is served from: a secret of the Worker (a deploy fails without it), read by the CORS and CSRF allow lists, `serverURL`, the sitemap and `robots.txt`. It must be the address the site is opened at, in development too.
+
+## Rendering and caching
+
+There is no HTML cache: every page view reads D1 through the Local API in a route loader (`createServerFn` functions of `lib/content.functions.ts`), which costs a few milliseconds, and a published, changed or deleted document shows on the next request. There are no cache tags and no revalidation hooks. Only the media are cached: see `media.md`.
+
+- `routes/_frontend/index.tsx` serves `/` (the page with the slug `home`), `$slug.tsx` every other page, `posts/index.tsx` and `posts/$slug.tsx` the posts. `routes/_frontend/$.tsx` catches every other path, so a 404 has the header and the footer of the site; a slug with no published document throws `notFound()`.
+- The functions that return Payload documents set `strict: false`: the documents hold types that `createServerFn` cannot prove serializable (payloadcms/payload#19783).
+- In a route, put `loader` before `head` when the loader takes `params`, or `loaderData` of `head` is typed `undefined`.
+
+Draft preview: `/preview?path=...&previewSecret=...` checks `PREVIEW_SECRET` (in constant time), the signed-in Payload user (`payload.auth`) and the path (`safeRedirectPath`), then sets the `site-draft` cookie. A draft read resolves the user again and reads with that user's access: the cookie alone shows nothing but the published document, so a forged cookie or an anonymous visitor sees the published version. `/exit-preview` clears the cookie. The admin builds that address for the preview button and for live preview (`src/lib/preview-url.ts`), and `RefreshRouteOnSave` (`components/live-preview-listener.tsx`) refreshes the route as the editor types.
+
+The admin answers with `Content-Security-Policy: frame-ancestors 'self'` (the `headers` of the `_payload` route), so no other site can frame it; live preview frames the site from the admin, on the same origin.
+
+## Migrations
+
+`push: false` on the adapter: the schema only changes through committed migrations, in development too, so the local and the production database never diverge. The initial migration and its snapshot were generated on the pinned beta: never copy the migrations of Payload's own `with-cloudflare-d1-tanstack` template, which predate the row ids of `4.0.0-beta.14` (payloadcms/payload#19519): sign-in answers 500 (`table users_sessions has no column named _uuid`) after they run.
+
+1. Change a collection or the global.
+2. `{{runScript "migrate:create" "<name>"}}` writes a migration and its `.json` snapshot into `apps/web/src/migrations/`. Read the SQL: it must be a delta. Commit the snapshot with it; without snapshots the command writes the whole schema again. `--skip-empty` writes nothing when the schema did not change.
+3. `{{runScript "migrate"}}` applies it to the local database.
+4. `{{runScript "generate:types"}}` and `{{runScript "generate:importmap"}}` regenerate `src/payload-types.ts` and the admin import map. Commit both: they are generated, byte-identical to what Payload writes, and the linters ignore them.
+5. To the production database: `{{runScript "db:migrate:remote"}}`, before the deploy that needs the new schema.
+
+A D1 migration can print errors and still end with `Done`: check the tables afterwards (`wrangler d1 execute DB --local --command "PRAGMA table_list"`). Payload migrations are TypeScript, so `wrangler d1 migrations apply` cannot run them.
+
+## Adding a collection
+
+1. Write `apps/web/src/collections/<Name>.ts`, set its `versions` explicitly and add it to `collections` in `payload.config.ts`.
+2. `{{runScript "generate:importmap"}}` if it uses a component Payload loads in the admin (a rich text field, a slug field).
+3. `{{runScript "generate:types"}}`.
+4. `{{runScript "migrate:create" "<name>"}}`, review, `{{runScript "migrate"}}`.
+5. A collection the site shows needs a server function in `lib/content.functions.ts` and its routes.
+
+## D1 limits
+
+- No transactions: the adapter's `beginTransaction` does nothing, so a failed hook does not roll a write back.
+- 100 bound parameters per query: a bulk update or publish of about a hundred documents fails (payloadcms/payload#14766).
+- A bulk delete can answer 500 and still delete everything.
+- Routes answer 404 for about a minute after `wrangler deploy`: a smoke test retries.
+
+## Seeding
+
+{{> seed/blueprint}}
+
+## Users and the first admin
+
+{{> payload/first-admin-text}}
+
+`.env.admin` is a file of its own because only `ensure-admin` reads it, and a password has no place in the `.env` that Vite reads.
+
+## The version of Payload
+
+**Moving to another beta follows this procedure; skipping a step is how a beta breaks a project.**
+
+1. Read the release notes of every beta up to the target. A release that changes how the SQL tables are stored names a predefined migration to run first (`payload migrate:create --file <package>/<name>`; `@payloadcms/db-d1-sqlite/row-ids` did for `4.0.0-beta.14`).
+2. Set the new exact version on `payload` and every `@payloadcms/*` package of `apps/web/package.json` (they are published together, and each adapter checks the version of the core), then the peer versions the new beta asks for: React and `react-dom`, `@tanstack/react-start`, `@tanstack/react-router`, `@vitejs/plugin-rsc`, `@cloudflare/vite-plugin` and `wrangler` are pinned to the set the beta was tested with, in `apps/web` and in `packages/ui`.
+3. Write the predefined migrations of the notes, then `{{runScript "migrate:create" "<name>"}}` for the rest of the change, and read each.
+4. `{{runScript "generate:types"}}` and `{{runScript "generate:importmap"}}`.
+5. Test the whole path on a fresh local database, through the production build: `{{runScript "build"}}`, `{{runScript "migrate"}}`, serve it (`vite preview`), create the first user, sign in, upload an image, publish a page and a post, preview a draft. `vite dev` pushes the schema and hides a migration that is wrong, so only the sign-in on the build proves it.
+
+**Passwords and Cloudflare's PBKDF2 limit (payloadcms/payload#18274).** The runtime of Cloudflare refuses more than 100,000 PBKDF2 iterations, so a password hashed with Payload's default count cannot sign in or create the first admin on a deployed Worker. `payload.config.ts` sets `auth: { passwordHashIterations: 100000 }`: keep it. Each count has its own hash prefix, so a hash made with a higher count still verifies elsewhere, but the runtime refuses it. Local workerd, `preview` and `dev` accept any iteration count, so only a sign-in on a deployed Worker proves it.
+
+**Node.** Payload 4 needs Node `^24.22.3 || >=26.13.1`. `engines` is not set in `package.json`: Payload warns by itself, and a strict check would refuse an install that works. `vite dev` and `payload build` bundle the admin and the Worker in one process, and Node's default heap (about 2.2 GiB) runs out: the `dev` script raises it to 6 GiB and `build` and `deploy` to about 8 GiB. A machine with less memory lowers the numbers in `apps/web/package.json`.
+
+The Worker is about 10 MB of JavaScript (Payload's core is bundled twice, for the server and for the RSC environment).

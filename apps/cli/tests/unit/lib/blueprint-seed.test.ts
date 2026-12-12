@@ -56,11 +56,14 @@ describe('the seed of a blueprint', () => {
     },
   );
 
-  test('cloudflare-payload-nextjs declares a seed that deletes nothing and says where it lives', () => {
-    const seed = (META.blueprints['cloudflare-payload-nextjs'] as MetaBlueprint).seed;
-    expect(seed?.deletes).toBe('never');
-    expect(seed?.file).toBe('apps/web/scripts/seed.ts');
-  });
+  test.each(['cloudflare-payload-nextjs', 'cloudflare-payload-tanstack-start'])(
+    '%s declares a seed that deletes nothing and says where it lives',
+    (name) => {
+      const seed = (META.blueprints[name] as MetaBlueprint).seed;
+      expect(seed?.deletes).toBe('never');
+      expect(seed?.file).toBe('apps/web/scripts/seed.ts');
+    },
+  );
 });
 
 describe('BlueprintSeed', () => {
