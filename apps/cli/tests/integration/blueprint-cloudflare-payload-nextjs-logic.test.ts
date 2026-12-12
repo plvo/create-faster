@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { generatedModules } from './generated-modules';
+import { describeMigrationsRegistered } from './payload-migrations';
 import { describeDatabaseKeepsAUser, describeUsersKeepAUser } from './payload-users';
 import { setIntegrationTimeout } from './timeout';
 
@@ -436,6 +437,7 @@ describe('cloudflare-payload-nextjs generated logic', () => {
 
     describeUsersKeepAUser(modules);
     describeDatabaseKeepsAUser(modules, 'src/migrations/20261212_130000_keep_a_user.ts');
+    describeMigrationsRegistered(modules);
 
     describe('media', () => {
       let media: MediaModule;

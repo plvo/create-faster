@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { generatedModules } from './generated-modules';
 import { elementsOf, renderElementTree } from './helpers';
+import { describeMigrationsRegistered } from './payload-migrations';
 import { describeDatabaseKeepsAUser, describeUsersKeepAUser } from './payload-users';
 import { setIntegrationTimeout } from './timeout';
 
@@ -483,4 +484,6 @@ export const RichText = ({ converters, data }) => converters({ defaultConverters
     describeUsersKeepAUser(modules);
     describeDatabaseKeepsAUser(modules, 'src/migrations/20261212_130000_keep_a_user.ts');
   });
+
+  describeMigrationsRegistered(modules);
 });
