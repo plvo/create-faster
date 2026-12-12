@@ -222,6 +222,29 @@ export const RichText = ({ converters, data }) => converters({ defaultConverters
     });
   });
 
+  describe('the 404 page', () => {
+    test('is a centred section with one h1 that names the error, with no box around it', async () => {
+      const reactStub = join(tempDir(), 'stubs', 'react-not-found.mjs');
+      await Bun.write(reactStub, REACT_ELEMENT_STUB);
+      const router = join(tempDir(), 'stubs', 'router-link.mjs');
+      await Bun.write(router, 'export const Link = ({ children }) => children;');
+      const { NotFound } = await evaluateGeneratedModule<{ NotFound: () => unknown }>(
+        await readTextFile(web('src/components/not-found.tsx')),
+        join(tempDir(), 'not-found.mjs'),
+        { '@tanstack/react-router': router, react: reactStub },
+        'tsx',
+      );
+
+      const elements = elementsOf(await renderElementTree(NotFound()));
+
+      expect(elements.filter((element) => element.tag === 'h1')).toMatchObject([
+        { props: { className: 'text-2xl font-semibold' }, children: ['404 - Page not found'] },
+      ]);
+      expect(elements.filter((element) => /^h[2-6]$/.test(element.tag))).toEqual([]);
+      expect(elements.some((element) => String(element.props.className).includes('bg-card'))).toBe(false);
+    });
+  });
+
   describe('the layout of the public site', () => {
     test('keeps the header and the footer for a while, so a navigation inside the site does not read them again', async () => {
       // The components, the server function and the stylesheet URLs of the layout: the test reads its route options only.
