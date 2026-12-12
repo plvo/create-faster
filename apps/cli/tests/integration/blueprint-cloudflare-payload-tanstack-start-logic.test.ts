@@ -1,7 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdir, symlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { cleanupTempDir, createTempDir, evaluateGeneratedModule, REACT_ELEMENT_STUB, readTextFile, runCli } from './helpers';
+import {
+  cleanupTempDir,
+  createTempDir,
+  elementsOf,
+  evaluateGeneratedModule,
+  REACT_ELEMENT_STUB,
+  readTextFile,
+  renderElementTree,
+  runCli,
+} from './helpers';
 import { expectDeletesToKeepAUser } from './payload-users';
 import { setIntegrationTimeout } from './timeout';
 
@@ -179,6 +188,44 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
 
       signedIn = { id: 7 };
       expect(await content.getLayout()).toMatchObject({ draft: true });
+    });
+  });
+
+  describe('the heading of a page', () => {
+    type Layout = { blockType: string }[];
+    let pageView: (props: { draft: boolean; page: { title: string; layout: Layout } }) => unknown;
+
+    beforeAll(async () => {
+      const reactStub = join(tempDir, 'stubs', 'react-elements.mjs');
+      await Bun.write(reactStub, REACT_ELEMENT_STUB);
+      // RenderBlocks and LivePreviewListener render nothing here: the hero block, which holds the h1, is not under test.
+      const components = join(tempDir, 'stubs', 'page-components.mjs');
+      await Bun.write(components, 'export const RenderBlocks = () => null; export const LivePreviewListener = () => null;');
+      const directory = join(tempDir, 'page-view');
+      await mkdir(directory, { recursive: true });
+      ({ PageView: pageView } = await evaluateGeneratedModule(
+        await readTextFile(web('src/components/page-view.tsx')),
+        join(directory, 'module.mjs'),
+        { '@/components/live-preview-listener': components, '@/components/render-blocks': components, react: reactStub },
+        'tsx',
+      ));
+    });
+
+    const headingsOf = async (layout: Layout) =>
+      elementsOf(await renderElementTree(pageView({ draft: false, page: { title: 'About us', layout } })))
+        .filter((element) => element.tag === 'h1')
+        .map((element) => ({ className: element.props.className, text: element.children }));
+
+    test('is the title of the page, visible to screen readers only, when no block is a hero', async () => {
+      for (const blockType of ['richText', 'callToAction', 'mediaBlock']) {
+        expect(await headingsOf([{ blockType }]), blockType).toEqual([{ className: 'sr-only', text: ['About us'] }]);
+      }
+      expect(await headingsOf([])).toEqual([{ className: 'sr-only', text: ['About us'] }]);
+    });
+
+    test('is left to the hero block, wherever it stands, so the page has one h1', async () => {
+      expect(await headingsOf([{ blockType: 'hero' }, { blockType: 'richText' }])).toEqual([]);
+      expect(await headingsOf([{ blockType: 'richText' }, { blockType: 'hero' }])).toEqual([]);
     });
   });
 

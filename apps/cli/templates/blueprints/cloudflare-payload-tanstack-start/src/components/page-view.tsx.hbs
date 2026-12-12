@@ -2,10 +2,13 @@ import { LivePreviewListener } from '@/components/live-preview-listener';
 import { RenderBlocks } from '@/components/render-blocks';
 import type { Page } from '@/payload-types';
 
+// A hero block holds the h1 of the page; a page without one names itself to screen readers through its title.
 export function PageView({ draft, page }: { draft: boolean; page: Page }) {
+  const hasHero = page.layout.some((block) => block.blockType === 'hero');
   return (
     <>
       {draft && <LivePreviewListener />}
+      {!hasHero && <h1 className='sr-only'>{page.title}</h1>}
       <RenderBlocks blocks={page.layout} />
     </>
   );
