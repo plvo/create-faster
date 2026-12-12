@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { basename, join } from 'node:path';
 import { META } from '../../src/__meta__';
 import { cleanupTempDir, createTempDir, expectInOrder, fileExists, filesUnder, readJsonFile, readTextFile, runCli } from './helpers';
+import { migrationFiles } from './payload-migrations';
 import { setIntegrationTimeout } from './timeout';
 
 setIntegrationTimeout();
@@ -252,8 +253,8 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
       migrations = (await filesUnder(web('src/migrations'))).map((file) => file.slice(web('src/migrations').length + 1));
     });
 
-    test('are committed with their snapshots, so migrate:create writes a delta', () => {
-      const sources = migrations.filter((file) => file.endsWith('.ts') && file !== 'index.ts');
+    test('are committed with their snapshots, so migrate:create writes a delta', async () => {
+      const sources = await migrationFiles(web('src/migrations'));
       expect(sources).toHaveLength(2);
       for (const source of sources) expect(migrations).toContain(source.replace(/\.ts$/, '.json'));
     });
