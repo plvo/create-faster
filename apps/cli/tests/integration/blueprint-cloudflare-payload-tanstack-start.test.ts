@@ -405,6 +405,14 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
       expect(readme).toContain('Workers Paid plan');
     });
 
+    test('the secrets file the first deploy writes in both apps is ignored by git', async () => {
+      const readme = await readTextFile(join(projectPath, 'README.md'));
+      expect(readme).toContain('apps/web/.prod.env');
+      expect(readme).toContain('apps/cron/.prod.env');
+      const ignored = (await readTextFile(join(projectPath, '.gitignore'))).split('\n');
+      expect(ignored).toContain('.prod.env');
+    });
+
     test('order the provisioning, the production URL, the first deploy and the first admin: no deploy before the secrets', async () => {
       const readme = await readTextFile(join(projectPath, 'README.md'));
       expectInOrder(readme, [

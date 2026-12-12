@@ -57,10 +57,11 @@ describe('Cloudflare deployment platform', () => {
       expect(pkg.dependencies?.['@opennextjs/cloudflare']).toBeUndefined();
     });
 
-    test('gitignore covers wrangler local files but not open-next', async () => {
+    test('gitignore covers wrangler local files and the secrets file of the first deploy, but not open-next', async () => {
       const content = await readTextFile(join(projectPath, '.gitignore'));
       expect(content).toContain('.wrangler/');
       expect(content).toContain('cloudflare-env.d.ts');
+      expect(content).toContain('.prod.env');
       expect(content).not.toContain('.open-next/');
     });
 
@@ -258,11 +259,11 @@ describe('Cloudflare deployment platform', () => {
       expect(await fileExists(join(projectPath, 'apps/worker/wrangler.jsonc'))).toBe(true);
     });
 
-    test('root gitignore omits open-next artifacts when no nextjs app exists', async () => {
+    test('root gitignore omits open-next artifacts when no nextjs app exists, and still ignores the secrets file', async () => {
       const content = await readTextFile(join(projectPath, '.gitignore'));
       expect(content).toContain('.wrangler/');
       expect(content).not.toContain('.open-next/');
-      expect(content).not.toContain('.prod.env');
+      expect(content).toContain('.prod.env');
     });
   });
 
