@@ -258,6 +258,12 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
       for (const source of sources) expect(migrations).toContain(source.replace(/\.ts$/, '.json'));
     });
 
+    test('the agent notes say that a migration that rebuilds users must create the trigger of the last user again', async () => {
+      const notes = await readTextFile(join(projectPath, 'docs/agents/payload.md'));
+      expect(notes).toMatch(/users_keep_a_user[^\n]*not in the Drizzle snapshot/);
+      expect(notes).toMatch(/migration that rebuilds `users`[^\n]*create the trigger again/);
+    });
+
     test('store array rows as the pinned beta does, with the _uuid column: the migration of the template of Payload predates it and sign-in fails with a 500', async () => {
       const [initial] = migrations.filter((file) => file.endsWith('_initial.ts'));
       const source = await readTextFile(web(`src/migrations/${initial}`));

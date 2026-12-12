@@ -285,6 +285,12 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
       expect(migrations.length).toBeGreaterThanOrEqual(2);
       for (const migration of migrations) expect(files, migration).toContain(migration.replace(/\.ts$/, '.json'));
     });
+
+    test('the agent notes say that a migration that rebuilds users must create the trigger of the last user again', async () => {
+      const notes = await readTextFile(join(projectPath, 'docs/agents/payload.md'));
+      expect(notes).toMatch(/users_keep_a_user[^\n]*not in the Drizzle snapshot/);
+      expect(notes).toMatch(/migration that rebuilds `users`[^\n]*create the trigger again/);
+    });
   });
 
   describe('the README', () => {
