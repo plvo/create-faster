@@ -1,11 +1,1 @@
-import { type MigrateDownArgs, type MigrateUpArgs, sql } from '@payloadcms/db-d1-sqlite'
-
-// A delete never leaves the users table empty, whatever asked for it and whatever the requests that run at the same time
-// did: the database checks it on each row it deletes, and a delete that would delete the last one fails as a whole.
-export async function up({ db }: MigrateUpArgs): Promise<void> {
-  await db.run(sql`CREATE TRIGGER \`users_keep_a_user\` BEFORE DELETE ON \`users\` WHEN (SELECT count(*) FROM \`users\`) <= 1 BEGIN SELECT RAISE(ABORT, 'The last user cannot be deleted'); END;`)
-}
-
-export async function down({ db }: MigrateDownArgs): Promise<void> {
-  await db.run(sql`DROP TRIGGER \`users_keep_a_user\`;`)
-}
+{{> payload/keep-a-user-migration}}
