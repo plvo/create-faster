@@ -1,3 +1,4 @@
+import { appOrigin } from '@/lib/app-url';
 import { pathOf } from '@/lib/paths';
 import { readSitemapEntries } from '@/lib/sitemap-entries';
 import { createFileRoute } from '@tanstack/react-router';
@@ -8,7 +9,7 @@ export const Route = createFileRoute('/sitemap.xml')({
   server: {
     handlers: {
       GET: async () => {
-        const origin = (process.env.APP_URL ?? '').replace(/\/+$/, '');
+        const origin = appOrigin();
         const entries = await readSitemapEntries();
         const urls = [
           `<url><loc>${escapeXml(`${origin}/posts`)}</loc></url>`,

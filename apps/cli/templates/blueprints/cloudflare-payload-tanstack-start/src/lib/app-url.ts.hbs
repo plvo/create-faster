@@ -1,0 +1,2 @@
+/** The origin of the site, from the secret `APP_URL`, without a trailing slash. */
+export const appOrigin = (): string => (process.env.APP_URL ?? '').replace(/\/+$/, '');
