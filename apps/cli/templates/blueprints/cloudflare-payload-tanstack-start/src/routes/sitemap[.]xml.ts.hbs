@@ -1,0 +1,27 @@
+import { pathOf } from '@/lib/paths';
+import { readSitemapEntries } from '@/lib/sitemap-entries';
+import { createFileRoute } from '@tanstack/react-router';
+
+const escapeXml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+export const Route = createFileRoute('/sitemap.xml')({
+  server: {
+    handlers: {
+      GET: async () => {
+        const origin = (process.env.APP_URL ?? '').replace(/\/+$/, '');
+        const entries = await readSitemapEntries();
+        const urls = [
+          `<url><loc>${escapeXml(`${origin}/posts`)}</loc></url>`,
+          ...entries.map(
+            ({ collection, slug, updatedAt }) =>
+              `<url><loc>${escapeXml(`${origin}${pathOf(collection, slug)}`)}</loc><lastmod>${escapeXml(updatedAt)}</lastmod></url>`,
+          ),
+        ];
+        return new Response(
+          `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`,
+          { headers: { 'Content-Type': 'application/xml; charset=utf-8' } },
+        );
+      },
+    },
+  },
+});

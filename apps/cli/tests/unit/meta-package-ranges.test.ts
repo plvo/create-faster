@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { META } from '@/__meta__';
 import { isWhenItem } from '@/lib/when';
+import type { MetaBlueprint } from '@/types/meta';
 
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies'];
 
@@ -43,12 +44,15 @@ function collectDeclarations(node: unknown, path: string[], found: Map<string, D
   }
 }
 
-/** The packages a stack or library fixes at its own version, by choice. */
+/** The packages a stack, a library or a blueprint fixes at its own version, by choice. */
 function pinnedByChoice(): Map<string, string[]> {
   const pinned = new Map<string, string[]>();
   for (const [name, stack] of Object.entries(META.stacks)) pinned.set(`stacks.${name}`, stack.pinnedPackages ?? []);
   for (const [name, library] of Object.entries(META.libraries)) {
     pinned.set(`libraries.${name}`, library.pinnedPackages ?? []);
+  }
+  for (const [name, blueprint] of Object.entries(META.blueprints)) {
+    pinned.set(`blueprints.${name}`, (blueprint as MetaBlueprint).pinnedPackages ?? []);
   }
   return pinned;
 }

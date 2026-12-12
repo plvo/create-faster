@@ -1,0 +1,80 @@
+import { DRAFT_COOKIE } from '@/lib/draft-cookie';
+import { getPayloadClient } from '@/lib/payload';
+import type { SluggedCollection } from '@/lib/paths';
+import type { Media, Post, SiteSetting } from '@/payload-types';
+import { createServerFn } from '@tanstack/react-start';
+import { getCookie, getRequest } from '@tanstack/react-start/server';
+import type { DataFromCollectionSlug, Payload } from 'payload';
+
+// The documents of Payload hold types that the server functions of TanStack Start cannot prove serializable
+// (payloadcms/payload#19783), so the functions that return them skip that check.
+const readFromServer = { method: 'GET', strict: false } as const;
+
+// What the card of a post in the list shows, and of its cover.
+export type PostCard = Pick<Post, 'excerpt' | 'id' | 'publishedAt' | 'slug' | 'title'> & {
+  cover?: number | Pick<Media, 'alt' | 'focalX' | 'focalY' | 'height' | 'id' | 'url' | 'width'> | null;
+};
+
+const POSTS_PER_LIST = 50;
+
+// The signed-in user who asked for the drafts, or null. The cookie says that someone asked: whoever is not signed in, or
+// holds a forged cookie, is no one and reads the published documents.
+async function editorAskingForDrafts(payload: Payload) {
+  if (getCookie(DRAFT_COOKIE) !== '1') return null;
+  const { user } = await payload.auth({ headers: getRequest().headers });
+  return user;
+}
+
+async function findBySlug<Collection extends SluggedCollection>(collection: Collection, slug: string) {
+  const payload = await getPayloadClient();
+  const user = await editorAskingForDrafts(payload);
+  const { docs } = await payload.find({
+    collection,
+    depth: 1,
+    draft: user !== null,
+    limit: 1,
+    overrideAccess: false,
+    pagination: false,
+    user,
+    where: { slug: { equals: slug } },
+  });
+  return { doc: (docs[0] as DataFromCollectionSlug<Collection> | undefined) ?? null, draft: user !== null };
+}
+
+export const getPage = createServerFn(readFromServer)
+  .validator((slug: string) => slug)
+  .handler(({ data: slug }) => findBySlug('pages', slug));
+
+export const getPost = createServerFn(readFromServer)
+  .validator((slug: string) => slug)
+  .handler(({ data: slug }) => findBySlug('posts', slug));
+
+export const getPublishedPosts = createServerFn(readFromServer).handler(async (): Promise<PostCard[]> => {
+  const payload = await getPayloadClient();
+  const { docs } = await payload.find({
+    collection: 'posts',
+    depth: 1,
+    limit: POSTS_PER_LIST,
+    overrideAccess: false,
+    pagination: false,
+    // `url` is computed from the filename after the read, so the filename is selected too.
+    populate: {
+      media: { alt: true, filename: true, focalX: true, focalY: true, height: true, url: true, width: true },
+    },
+    select: { cover: true, excerpt: true, publishedAt: true, slug: true, title: true },
+    sort: '-publishedAt',
+  });
+  return docs as PostCard[];
+});
+
+// The header and the footer of every page, and whether the visitor is looking at the drafts.
+export const getLayout = createServerFn(readFromServer).handler(
+  async (): Promise<{ draft: boolean; settings: SiteSetting }> => {
+    const payload = await getPayloadClient();
+    const [settings, user] = await Promise.all([
+      payload.findGlobal({ slug: 'site-settings' }),
+      editorAskingForDrafts(payload),
+    ]);
+    return { draft: user !== null, settings };
+  },
+);

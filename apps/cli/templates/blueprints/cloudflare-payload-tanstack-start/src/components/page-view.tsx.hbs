@@ -1,0 +1,12 @@
+import { LivePreviewListener } from '@/components/live-preview-listener';
+import { RenderBlocks } from '@/components/render-blocks';
+import type { Page } from '@/payload-types';
+
+export function PageView({ draft, page }: { draft: boolean; page: Page }) {
+  return (
+    <>
+      {draft && <LivePreviewListener />}
+      <RenderBlocks blocks={page.layout} />
+    </>
+  );
+}

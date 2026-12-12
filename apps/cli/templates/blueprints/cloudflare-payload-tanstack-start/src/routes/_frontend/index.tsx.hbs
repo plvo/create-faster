@@ -1,0 +1,24 @@
+import { PageView } from '@/components/page-view';
+import { getPage } from '@/lib/content.functions';
+import { metaOf, NOT_FOUND_META, siteNameOf } from '@/lib/page-metadata';
+import { createFileRoute, notFound } from '@tanstack/react-router';
+
+const HOME_SLUG = 'home';
+
+// The page with the slug `home` is served here, and at `/home` nowhere.
+export const Route = createFileRoute('/_frontend/')({
+  component: HomePage,
+  head: ({ loaderData, matches }) => ({
+    meta: loaderData ? metaOf(loaderData.doc, siteNameOf(matches)) : NOT_FOUND_META,
+  }),
+  loader: async () => {
+    const { doc, draft } = await getPage({ data: HOME_SLUG });
+    if (!doc) throw notFound();
+    return { doc, draft };
+  },
+});
+
+function HomePage() {
+  const { doc, draft } = Route.useLoaderData();
+  return <PageView draft={draft} page={doc} />;
+}

@@ -1,0 +1,5 @@
+// Payload and its config are imported when the function runs: a module that a route imports is part of the browser bundle too, and the browser must not load them.
+export async function getPayloadClient() {
+  const [{ getPayload }, { default: config }] = await Promise.all([import('payload'), import('@/payload.config')]);
+  return getPayload({ config });
+}

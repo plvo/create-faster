@@ -1,0 +1,37 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { cloudflare } from '@cloudflare/vite-plugin';
+import { withPayload } from '@payloadcms/tanstack-start';
+import tailwindcss from '@tailwindcss/vite';
+import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+import viteReact from '@vitejs/plugin-react';
+import rsc from '@vitejs/plugin-rsc';
+import { defineConfig } from 'vite';
+
+const dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export default defineConfig(
+  withPayload(
+    ({ env, pluginOptions }) => ({
+      plugins: [
+        cloudflare({
+          // `vite dev` keeps to the local D1 and R2, whatever `remote` says in wrangler.jsonc: only the `:remote` scripts reach an account.
+          remoteBindings: false,
+          // The server and its RSC environment run in workerd, in dev and in the build.
+          viteEnvironment: { name: 'ssr', childEnvironments: ['rsc'] },
+          persistState: { path: '../../.wrangler' },
+          config: { vars: { NODE_ENV: env.command === 'build' ? 'production' : 'development' } },
+        }),
+        rsc(pluginOptions.rsc),
+        tailwindcss(),
+        tanstackStart(pluginOptions.tanstackStart),
+        viteReact(pluginOptions.react),
+      ],
+      // Vite does not minify a server build by default: minifying the Worker halves its size, which shortens the upload and the start.
+      build: { minify: true },
+      server: { port: Number(process.env.PORT ?? {{appPort appName}}) },
+    }),
+    // The routes stay in src/routes, where the stack puts them; Payload looks in src/app by default.
+    { payloadConfigPath: path.resolve(dirname, 'src', 'payload.config.ts'), routesDirectory: 'routes' },
+  ),
+);

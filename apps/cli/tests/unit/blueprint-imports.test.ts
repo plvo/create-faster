@@ -48,6 +48,11 @@ function getEffectiveContent(content: string, isMono: boolean): string {
   return result.join('\n');
 }
 
+const SOURCE_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
+
+// The route tree is written by TanStack Router (`tsr generate` on install, the Start plugin on `vite dev` and `vite build`).
+const TOOL_WRITTEN_MODULE = '/routeTree.gen';
+
 function extractAtSlashImports(content: string): string[] {
   const imports: string[] = [];
   const regex = /from\s+['"](@\/[^'"]+)['"]/g;
@@ -73,6 +78,7 @@ function extractExternalPackageImports(content: string): string[] {
         importPath.startsWith('@repo/') ||
         importPath.startsWith('node:') ||
         importPath.startsWith('bun:') ||
+        importPath.startsWith('cloudflare:') ||
         importPath.includes('{{')
       ) {
         continue;
@@ -171,7 +177,7 @@ describe('Blueprint template relative imports', () => {
       const unresolved: { file: string; importPath: string }[] = [];
 
       for (const template of templates) {
-        if (!isBlueprintTemplate(template.source, blueprintName)) continue;
+        if (!isBlueprintTemplate(template.source, blueprintName) || !SOURCE_FILE.test(template.destination)) continue;
 
         const rawContent = readFileSync(template.source, 'utf-8');
         const content = getEffectiveContent(rawContent, isMono);
@@ -182,6 +188,7 @@ describe('Blueprint template relative imports', () => {
         const dir = dirname(template.destination);
 
         for (const importPath of relativeImports) {
+          if (importPath.endsWith(TOOL_WRITTEN_MODULE)) continue;
           const resolved = normalize(join(dir, importPath));
           const candidates = [
             `${resolved}.ts`,

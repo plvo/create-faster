@@ -1,0 +1,19 @@
+import { DRAFT_COOKIE } from '@/lib/draft-cookie';
+import { createFileRoute } from '@tanstack/react-router';
+
+export const Route = createFileRoute('/exit-preview')({
+  server: {
+    handlers: {
+      GET: ({ request }) => {
+        const secure = new URL(request.url).protocol === 'https:';
+        return new Response(null, {
+          headers: {
+            'Set-Cookie': `${DRAFT_COOKIE}=; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}; Max-Age=0`,
+            Location: '/',
+          },
+          status: 302,
+        });
+      },
+    },
+  },
+});

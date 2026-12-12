@@ -1,0 +1,50 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Media } from '@/collections/Media';
+import { Pages } from '@/collections/Pages';
+import { Posts } from '@/collections/Posts';
+import { Users } from '@/collections/Users';
+import { SiteSettings } from '@/globals/SiteSettings';
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_REQUEST_BYTES } from '@/lib/upload-limits';
+import { sqliteD1Adapter } from '@payloadcms/db-d1-sqlite';
+import { seoPlugin } from '@payloadcms/plugin-seo';
+import { lexicalEditor } from '@payloadcms/richtext-lexical';
+import { r2Storage } from '@payloadcms/storage-r2';
+import { env } from 'cloudflare:workers';
+import { buildConfig } from 'payload';
+
+const filename = fileURLToPath(import.meta.url);
+const dirname = path.dirname(filename);
+
+// The Payload CLI provides `cloudflare:workers` through the platform proxy of Wrangler: the bindings are the local ones unless
+// PAYLOAD_CLOUDFLARE_REMOTE is `true` (the `:remote` scripts), and `vite dev` is always local.
+export default buildConfig({
+  admin: {
+    importMap: {
+      baseDir: path.resolve(dirname),
+      importMapFile: path.resolve(dirname, 'routes/_payload/importMap.js'),
+    },
+    user: Users.slug,
+  },
+  // Workers refuse a PBKDF2 derivation above 100,000 iterations, and Payload hashes with 600,000 unless told otherwise.
+  auth: { passwordHashIterations: 100000 },
+  collections: [Users, Media, Pages, Posts],
+  cors: [env.APP_URL],
+  csrf: [env.APP_URL],
+  db: sqliteD1Adapter({ binding: env.DB, push: false }),
+  editor: lexicalEditor(),
+  globals: [SiteSettings],
+  // GraphQL is not guaranteed to run on workerd (payloadcms/payload#17771) and the site reads through the Local API.
+  graphQL: { disable: true },
+  plugins: [seoPlugin({ collections: ['pages', 'posts'], tabbedUI: true, uploadsCollection: 'media' })],
+  // A PAYLOAD_SECRET of the shell wins over the one of the bindings, so a CLI run can use the secret of the deployed Worker.
+  secret: process.env.PAYLOAD_SECRET || env.PAYLOAD_SECRET || '',
+  serverURL: env.APP_URL,
+  storage: [r2Storage({ bucket: env.STORAGE, collections: { media: true } })],
+  typescript: { outputFile: path.resolve(dirname, 'payload-types.ts') },
+  upload: {
+    abortOnLimit: true,
+    limits: { fileSize: MAX_UPLOAD_BYTES },
+    requestSizeLimit: MAX_UPLOAD_REQUEST_BYTES,
+  },
+});

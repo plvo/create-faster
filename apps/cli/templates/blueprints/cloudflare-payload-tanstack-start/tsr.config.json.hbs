@@ -1,0 +1,7 @@
+{{!-- Like the one of the stack, with Payload's route ignore pattern: the import map and the `*.functions.ts` modules are not routes. The pattern is the one @payloadcms/tanstack-start gives the Start plugin, so `tsr generate` on install and `vite dev` write the same route tree. --}}
+{
+  "routeFileIgnorePattern": "importMap\\.(?:d\\.ts|js|server\\.ts)$|\\.functions\\.",
+  "routeTreeFileFooter": [
+    "import type { getRouter } from './router.tsx'\nimport type { createStart } from '@tanstack/react-start'\ndeclare module '@tanstack/react-start' {\n  interface Register {\n    ssr: true\n    router: Awaited<ReturnType<typeof getRouter>>\n  }\n}"
+  ]
+}

@@ -280,6 +280,8 @@ export interface MetaBlueprint {
   /** Replaces the first-run steps of the project addons, for a blueprint that ships its own setup script. */
   firstRun?: FirstRunStep[];
   generatedFiles?: GeneratedFile[];
+  /** Packages this blueprint fixes at its own version, over the range its stacks, libraries and deployment declare: the range check of META leaves them out of its comparison. */
+  pinnedPackages?: string[];
   /** Declared by a blueprint that ships its own seed script (a template at a seed destination in its chain); not inherited through `extends`. */
   seed?: BlueprintSeed;
 }

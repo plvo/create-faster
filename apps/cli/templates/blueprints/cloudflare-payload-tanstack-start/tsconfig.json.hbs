@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "moduleResolution": "Bundler",
+    "module": "ESNext",
+    "target": "ES2022",
+    "allowJs": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "strict": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@payload-config": ["./src/payload.config.ts"]
+    }
+  },
+  "include": ["src", "scripts", "cloudflare-env.d.ts"]
+}

@@ -1,0 +1,35 @@
+import { DraftBanner } from '@/components/draft-banner';
+import { Footer } from '@/components/footer';
+import { Header } from '@/components/header';
+import { NotFound } from '@/components/not-found';
+import { getLayout } from '@/lib/content.functions';
+import { createFileRoute, Outlet } from '@tanstack/react-router';
+import appCss from '../styles.css?url';
+import richTextCss from '../styles/rich-text.css?url';
+
+// The public site: its stylesheet is loaded here and not in the root, so the reset of Tailwind never reaches the admin.
+export const Route = createFileRoute('/_frontend')({
+  component: FrontendLayout,
+  head: () => ({
+    links: [
+      { rel: 'stylesheet', href: appCss },
+      { rel: 'stylesheet', href: richTextCss },
+    ],
+  }),
+  loader: () => getLayout(),
+  notFoundComponent: NotFound,
+});
+
+function FrontendLayout() {
+  const { draft, settings } = Route.useLoaderData();
+  return (
+    <div className='flex min-h-screen flex-col antialiased'>
+      {draft && <DraftBanner />}
+      <Header settings={settings} />
+      <main className='flex-1'>
+        <Outlet />
+      </main>
+      <Footer settings={settings} />
+    </div>
+  );
+}

@@ -1,0 +1,29 @@
+import type { Media, Page, Post, SiteSetting } from '@/payload-types';
+
+type Described = Pick<Page | Post, 'meta' | 'title'>;
+
+const imageOf = (media: Media | number | null | undefined): Media | undefined =>
+  media && typeof media === 'object' ? media : undefined;
+
+/** The title, description and share image the editor set in the SEO tab, over the document title. */
+export function metaOf(document: Described, siteName: string, fallbackImage?: Media | number | null) {
+  const title = document.meta?.title || document.title;
+  const fullTitle = `${title} | ${siteName}`;
+  const description = document.meta?.description ?? undefined;
+  const image = imageOf(document.meta?.image) ?? imageOf(fallbackImage);
+  return [
+    { title: fullTitle },
+    ...(description ? [{ name: 'description', content: description }] : []),
+    { property: 'og:title', content: title },
+    ...(description ? [{ property: 'og:description', content: description }] : []),
+    ...(image?.url ? [{ property: 'og:image', content: image.url }] : []),
+  ];
+}
+
+export const NOT_FOUND_META = [{ title: 'Page not found' }];
+
+/** The name of the site, which the layout route of the public site loads for its pages. */
+export function siteNameOf(matches: { loaderData?: unknown; routeId: string }[]): string {
+  const layout = matches.find((match) => match.routeId === '/_frontend')?.loaderData as { settings: SiteSetting } | undefined;
+  return layout?.settings.siteName ?? '';
+}

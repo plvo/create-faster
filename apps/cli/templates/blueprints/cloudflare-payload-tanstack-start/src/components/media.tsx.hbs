@@ -1,0 +1,29 @@
+import type { Media as MediaDocument } from '@/payload-types';
+import { cn } from '@repo/ui/lib/utils';
+
+// The fields the image needs: a list populates no more than these.
+export type MediaFrame = Pick<MediaDocument, 'alt' | 'focalX' | 'focalY' | 'height' | 'url' | 'width'>;
+
+interface MediaProps {
+  className?: string;
+  media: MediaFrame | number | null | undefined;
+  priority?: boolean;
+}
+
+// Nothing resizes an image on Workers, so this renders the file as stored, framed by the focal point the editor set.
+export function Media({ className, media, priority }: MediaProps) {
+  if (!media || typeof media !== 'object' || !media.url || !media.width || !media.height) return null;
+  const position = `${media.focalX ?? 50}% ${media.focalY ?? 50}%`;
+  return (
+    <img
+      alt={media.alt}
+      className={cn('object-cover', className)}
+      fetchPriority={priority ? 'high' : undefined}
+      height={media.height}
+      loading={priority ? 'eager' : 'lazy'}
+      src={media.url}
+      style=\{{ objectPosition: position }}
+      width={media.width}
+    />
+  );
+}

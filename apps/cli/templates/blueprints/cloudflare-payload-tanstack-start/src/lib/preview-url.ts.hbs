@@ -1,0 +1,9 @@
+import { pathOf, type SluggedCollection } from '@/lib/paths';
+import { env } from 'cloudflare:workers';
+
+/** The address that turns the draft cookie on for the signed-in editor and lands on the page of the document. */
+export function previewUrl(collection: SluggedCollection, slug: unknown): string | null {
+  if (typeof slug !== 'string' || !slug) return null;
+  const search = new URLSearchParams({ path: pathOf(collection, slug), previewSecret: env.PREVIEW_SECRET });
+  return `/preview?${search}`;
+}

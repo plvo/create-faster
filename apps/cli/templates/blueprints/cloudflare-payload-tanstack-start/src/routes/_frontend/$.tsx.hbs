@@ -1,0 +1,10 @@
+import { NOT_FOUND_META } from '@/lib/page-metadata';
+import { createFileRoute, notFound } from '@tanstack/react-router';
+
+// A path that no route matches ends here, so its 404 page has the header and the footer of the site.
+export const Route = createFileRoute('/_frontend/$')({
+  head: () => ({ meta: NOT_FOUND_META }),
+  loader: () => {
+    throw notFound();
+  },
+});

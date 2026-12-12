@@ -1,0 +1,22 @@
+import { withPayloadRoot } from '@payloadcms/tanstack-start/client';
+import { createRootRoute, HeadContent, Scripts } from '@tanstack/react-router';
+
+// The root has no stylesheet: the site loads its own from the `_frontend` layout and the admin loads its own,
+// so the reset of Tailwind never reaches the admin.
+export const Route = createRootRoute({
+  shellComponent: withPayloadRoot(RootDocument),
+});
+
+function RootDocument({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang='en' suppressHydrationWarning>
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        {children}
+        <Scripts />
+      </body>
+    </html>
+  );
+}
