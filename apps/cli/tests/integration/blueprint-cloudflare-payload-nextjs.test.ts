@@ -33,7 +33,7 @@ interface WranglerShape {
   vars?: Record<string, string>;
 }
 
-// Columns of the `revalidations` table that `@opennextjs/cloudflare@1.20.12` reads and writes
+// Columns of the `revalidations` table that `@opennextjs/cloudflare` reads and writes
 // (`dist/api/overrides/tag-cache/d1-next-tag-cache.js`: INSERT and SELECT) and creates itself at `preview` and
 // `deploy` (`dist/cli/commands/populate-cache.js`). tests/e2e/blueprint-cloudflare-payload-nextjs.test.ts compares
 // them with the installed package.
