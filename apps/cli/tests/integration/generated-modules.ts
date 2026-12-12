@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect } from 'bun:test';
 import { mkdir, symlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { cleanupTempDir, createTempDir, evaluateGeneratedModule, readTextFile, runCli } from './helpers';
+import { cleanupTempDir, createTempDir, evaluateGeneratedModule, REACT_ELEMENT_STUB, readTextFile, runCli } from './helpers';
 
 const REPO_NODE_MODULES = resolve(import.meta.dir, '../../../../node_modules');
 
@@ -16,7 +16,11 @@ export class APIError extends Error {
 }`,
   // The `sql` tag of the D1 adapter of Payload, as the text of the query.
   'd1-sql': 'export const sql = (strings, ...values) => strings.reduce((text, part, i) => text + values[i - 1] + part);',
+  // `react` for a component evaluated with the `tsx` loader: JSX builds `{ type, props }` objects.
+  react: REACT_ELEMENT_STUB,
 };
+
+type GeneratedModuleLoader = 'ts' | 'tsx';
 
 export interface GeneratedModules {
   /** The folder the project is generated in, and where the stand-ins and the evaluated modules are written. */
@@ -30,10 +34,10 @@ export interface GeneratedModules {
   /**
    * The generated module, written to a directory of its own so that every load is fresh (React's cache() and the
    * state of a module do not leak from a test to the next). `imports` maps the specifiers it imports to stand-ins or
-   * to other evaluated modules (their path, from `path`): its path.
+   * to other evaluated modules (their path, from `path`): its path. A component is loaded with the `tsx` loader.
    */
-  path: (source: string, imports?: Record<string, string>) => Promise<string>;
-  load: <T>(source: string, imports?: Record<string, string>) => Promise<T>;
+  path: (source: string, imports?: Record<string, string>, loader?: GeneratedModuleLoader) => Promise<string>;
+  load: <T>(source: string, imports?: Record<string, string>, loader?: GeneratedModuleLoader) => Promise<T>;
 }
 
 interface GeneratedModulesOptions {
@@ -73,12 +77,12 @@ export function generatedModules({ blueprint, project, stubs = {} }: GeneratedMo
     return path;
   }
 
-  async function path(source: string, imports: Record<string, string> = {}): Promise<string> {
+  async function path(source: string, imports: Record<string, string> = {}, loader: GeneratedModuleLoader = 'ts'): Promise<string> {
     loads += 1;
     const directory = join(tempDir, `load-${loads}`);
     await mkdir(directory, { recursive: true });
     const target = join(directory, 'module.mjs');
-    await evaluateGeneratedModule(await readTextFile(web(source)), target, imports);
+    await evaluateGeneratedModule(await readTextFile(web(source)), target, imports, loader);
     return target;
   }
 
@@ -88,6 +92,7 @@ export function generatedModules({ blueprint, project, stubs = {} }: GeneratedMo
     web,
     stub,
     path,
-    load: async <T>(source: string, imports: Record<string, string> = {}) => import(await path(source, imports)) as Promise<T>,
+    load: async <T>(source: string, imports: Record<string, string> = {}, loader: GeneratedModuleLoader = 'ts') =>
+      import(await path(source, imports, loader)) as Promise<T>,
   };
 }

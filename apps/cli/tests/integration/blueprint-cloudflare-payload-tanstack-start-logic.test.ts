@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { generatedModules } from './generated-modules';
-import { elementsOf, evaluateGeneratedModule, REACT_ELEMENT_STUB, readTextFile, renderElementTree } from './helpers';
+import { elementsOf, renderElementTree } from './helpers';
 import { describeDatabaseKeepsAUser, describeUsersKeepAUser } from './payload-users';
 import { setIntegrationTimeout } from './timeout';
 
@@ -146,8 +145,7 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
     let richText: (props: { data: unknown }) => unknown;
 
     beforeAll(async () => {
-      const reactStub = join(tempDir(), 'stubs', 'react-elements.mjs');
-      await Bun.write(reactStub, REACT_ELEMENT_STUB);
+      const react = await stub('react');
       // What the blocks embed renders nothing, except the rich text, which renders the headings of its content.
       const nothing = join(tempDir(), 'stubs', 'page-components.mjs');
       await Bun.write(
@@ -155,18 +153,14 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
         `export const LivePreviewListener = () => null, Media = () => null, Button = () => null, pathOf = () => '/';
 export const RichText = ({ data }) => data;`,
       );
-      const imports = { react: reactStub };
-      const renderBlocks = join(tempDir(), 'render-blocks.mjs');
-      await evaluateGeneratedModule(
-        await readTextFile(web('src/components/render-blocks.tsx')),
-        renderBlocks,
-        { ...imports, '@/components/media': nothing, '@/components/rich-text': nothing, '@repo/ui/components/ui/button': nothing },
+      const renderBlocks = await path(
+        'src/components/render-blocks.tsx',
+        { react, '@/components/media': nothing, '@/components/rich-text': nothing, '@repo/ui/components/ui/button': nothing },
         'tsx',
       );
-      ({ PageView: pageView } = await evaluateGeneratedModule<{ PageView: typeof pageView }>(
-        await readTextFile(web('src/components/page-view.tsx')),
-        join(tempDir(), 'page-view.mjs'),
-        { ...imports, '@/components/live-preview-listener': nothing, '@/components/render-blocks': renderBlocks },
+      ({ PageView: pageView } = await load<{ PageView: typeof pageView }>(
+        'src/components/page-view.tsx',
+        { react, '@/components/live-preview-listener': nothing, '@/components/render-blocks': renderBlocks },
         'tsx',
       ));
 
@@ -177,10 +171,9 @@ export const RichText = ({ data }) => data;`,
         `export const LinkJSXConverter = () => ({});
 export const RichText = ({ converters, data }) => converters({ defaultConverters: {} }).heading({ node: data, nodesToJSX: ({ nodes }) => nodes });`,
       );
-      ({ RichText: richText } = await evaluateGeneratedModule<{ RichText: typeof richText }>(
-        await readTextFile(web('src/components/rich-text.tsx')),
-        join(tempDir(), 'rich-text.mjs'),
-        { ...imports, '@/lib/paths': nothing, '@payloadcms/richtext-lexical/react': lexical },
+      ({ RichText: richText } = await load<{ RichText: typeof richText }>(
+        'src/components/rich-text.tsx',
+        { react, '@/lib/paths': nothing, '@payloadcms/richtext-lexical/react': lexical },
         'tsx',
       ));
     });
@@ -224,14 +217,11 @@ export const RichText = ({ converters, data }) => converters({ defaultConverters
 
   describe('the 404 page', () => {
     test('is a centred section with one h1 that names the error, with no box around it', async () => {
-      const reactStub = join(tempDir(), 'stubs', 'react-not-found.mjs');
-      await Bun.write(reactStub, REACT_ELEMENT_STUB);
       const router = join(tempDir(), 'stubs', 'router-link.mjs');
       await Bun.write(router, 'export const Link = ({ children }) => children;');
-      const { NotFound } = await evaluateGeneratedModule<{ NotFound: () => unknown }>(
-        await readTextFile(web('src/components/not-found.tsx')),
-        join(tempDir(), 'not-found.mjs'),
-        { '@tanstack/react-router': router, react: reactStub },
+      const { NotFound } = await load<{ NotFound: () => unknown }>(
+        'src/components/not-found.tsx',
+        { '@tanstack/react-router': router, react: await stub('react') },
         'tsx',
       );
 
@@ -250,8 +240,6 @@ export const RichText = ({ converters, data }) => converters({ defaultConverters
       // The components, the server function and the stylesheet URLs of the layout: the test reads its route options only.
       const empty = join(tempDir(), 'stubs', 'layout-imports.mjs');
       await Bun.write(empty, 'export const DraftBanner = null, Footer = null, Header = null, NotFound = null, getLayout = null; export default "";');
-      const reactStub = join(tempDir(), 'stubs', 'react.mjs');
-      await Bun.write(reactStub, REACT_ELEMENT_STUB);
       const stubs = Object.fromEntries(
         [
           '@/components/draft-banner',
@@ -265,12 +253,9 @@ export const RichText = ({ converters, data }) => converters({ defaultConverters
       );
       const routerStub = join(tempDir(), 'stubs', 'router.mjs');
       await Bun.write(routerStub, 'export const createFileRoute = () => (options) => ({ options }); export const Outlet = () => null;');
-      const directory = join(tempDir(), 'layout');
-      await mkdir(directory, { recursive: true });
-      const { Route } = await evaluateGeneratedModule<{ Route: { options: { preloadStaleTime?: number; staleTime?: number } } }>(
-        await readTextFile(web('src/routes/_frontend.tsx')),
-        join(directory, 'module.mjs'),
-        { ...stubs, '@tanstack/react-router': routerStub, react: reactStub },
+      const { Route } = await load<{ Route: { options: { preloadStaleTime?: number; staleTime?: number } } }>(
+        'src/routes/_frontend.tsx',
+        { ...stubs, '@tanstack/react-router': routerStub, react: await stub('react') },
         'tsx',
       );
 
