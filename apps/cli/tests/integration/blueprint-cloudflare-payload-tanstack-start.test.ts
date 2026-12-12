@@ -305,6 +305,13 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
       expect(layout).toContain("'Content-Security-Policy': \"frame-ancestors 'self'\"");
     });
 
+    test('shows the 404 of the Next.js blueprint, a centred page with its own h1, in place of the bordered box of the stack', async () => {
+      const notFound = await readTextFile(web('src/components/not-found.tsx'));
+      expect(notFound).toContain("<h1 className='text-2xl font-semibold'>404 - Page not found</h1>");
+      expect(notFound).not.toContain('<h2');
+      expect(notFound).not.toContain('bg-card');
+    });
+
     test('keeps Payload and its config out of the modules the browser loads', async () => {
       const sources = await Promise.all(
         ['src/lib/payload.ts', 'src/lib/content.functions.ts'].map((file) => readTextFile(web(file))),
