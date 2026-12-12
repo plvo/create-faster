@@ -32,6 +32,8 @@ Findings for a blueprint that ships Payload CMS on Cloudflare Workers (D1 for th
 
 **Decision: build against the latest 3.x, release the blueprint once a Payload version that fixes #18274 is published.** No patch is carried.
 
+Outcome: Payload 3.93.0 added the root option `auth.passwordHashIterations` (100,000 or 600,000); the blueprint pins a release that has it and sets 100,000.
+
 ## 4. The official template (`with-cloudflare-d1`, branch `3.x`)
 
 `create-payload-app` 3.85 to 3.91 downloads templates from `#3.x`; `main` holds the v4 templates [V]. Code copied from `main` onto 3.x packages explains three "defects" reported against the template: `storage: [r2Storage()]` (v4 API, [payload#16596](https://github.com/payloadcms/payload/pull/16596); 3.x uses `plugins`), `generatePayloadViewport` (exists only in 4.0 beta), `payload build` (v4 command; 3.x builds with `next build --webpack`) [V].

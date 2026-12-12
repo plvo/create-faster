@@ -12,10 +12,10 @@ interface PackageJsonShape {
 
 const BASE_NEXT_RANGE = '^16.3.0';
 
-// `next` peer range of @opennextjs/cloudflare@1.20.12, the first release that serves Next.js 16.4
-// (opennextjs/opennextjs-cloudflare#1355). npm refuses to install a project whose `next` can resolve outside it.
-const OPENNEXT_NEXT_PEER = '>=15.5.28 <16 || >=16.4.1';
-const OPENNEXT_WRANGLER_PEER = '^4.148.0';
+// Peer ranges of @opennextjs/cloudflare@1.21.0. npm refuses to install a project whose `next` or `wrangler` can resolve
+// outside them. 1.20.12 is the first release that serves Next.js 16.4 (opennextjs/opennextjs-cloudflare#1355).
+const OPENNEXT_NEXT_PEER = '>=15.5.29 <16 || >=16.4.5';
+const OPENNEXT_WRANGLER_PEER = '^4.160.1';
 const OPENNEXT_FIRST_NEXT_16_4_VERSION = '1.20.12';
 
 function lowestVersionOf(range: string): string {
