@@ -224,7 +224,7 @@ export function productionApi(origin: () => string) {
   return { get, json, token: () => token, signIn: (value: string) => void (token = value) };
 }
 
-export type ProductionApi = ReturnType<typeof productionApi>;
+type ProductionApi = ReturnType<typeof productionApi>;
 
 interface ApiContext {
   projectDir: () => string;
