@@ -240,10 +240,6 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
       const source = await readTextFile(web('src/payload.config.ts'));
       expect(source).toMatch(/seoPlugin\(\{[^}]*collections:\s*\['pages', 'posts'\]/s);
     });
-
-    test('the last user cannot be deleted: an empty users collection lets the next visitor create the first user', async () => {
-      expect(await collection('Users')).toContain('The last user cannot be deleted');
-    });
   });
 
   describe('migrations', () => {

@@ -378,6 +378,25 @@ export function describeEditorApi(context: ApiContext, { get, json, signIn }: Pr
     expect(await (await get('/sitemap.xml')).text()).not.toContain('after-rename');
   });
 
+  test('keeps the last user: no delete, by id or of every user at once, leaves the site without one', async () => {
+    const adminId = await idOf(await json(`/api/users?where[email][equals]=${ADMIN_EMAIL}`));
+    const everyUser = '/api/users?where[id][exists]=true';
+    expect((await json(`/api/users/${adminId}`, { method: 'DELETE' })).status).toBe(403);
+    expect((await json(everyUser, { method: 'DELETE' })).status).toBe(403);
+    expect(count(context.projectDir(), 'users')).toBe(1);
+
+    const password = randomUUID();
+    const second = await json('/api/users', { method: 'POST', body: JSON.stringify({ email: 'second@example.com', password }) });
+    expect(second.status, await second.text()).toBe(201);
+    expect((await json(everyUser, { method: 'DELETE' })).status).toBe(403);
+    expect(count(context.projectDir(), 'users')).toBe(2);
+
+    const secondId = await idOf(await json('/api/users?where[email][equals]=second@example.com'));
+    const removed = await json(`/api/users/${secondId}`, { method: 'DELETE' });
+    expect(removed.status, await removed.text()).toBe(200);
+    expect(count(context.projectDir(), 'users')).toBe(1);
+  });
+
   test('adds a new post to the list of posts and serves it', async () => {
     expect(await (await get('/posts')).text()).not.toContain('E2E post');
 

@@ -1,0 +1,15 @@
+import { APIError, type CollectionBeforeOperationHook } from 'payload';
+
+// An empty users collection lets the next visitor create the first user, so no delete may leave the site without one.
+// The check runs before the operation, on the whole set the delete matches: the beforeDelete hooks of a bulk delete run
+// at the same time, and each one would still count the users the others delete.
+export const keepAUser: CollectionBeforeOperationHook = async ({ args, operation, req }) => {
+  if (operation !== 'delete') return;
+  const where = 'id' in args ? { id: { equals: args.id } } : args.where;
+  if (!where) return;
+  const [matched, all] = await Promise.all([
+    req.payload.count({ collection: 'users', req, where }),
+    req.payload.count({ collection: 'users', req }),
+  ]);
+  if (all.totalDocs - matched.totalDocs < 1) throw new APIError('The last user cannot be deleted', 403);
+};

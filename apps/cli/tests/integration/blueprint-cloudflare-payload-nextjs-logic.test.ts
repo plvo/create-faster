@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdir, symlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { cleanupTempDir, createTempDir, evaluateGeneratedModule, readTextFile, runCli } from './helpers';
+import { expectDeletesToKeepAUser } from './payload-users';
 import { setIntegrationTimeout } from './timeout';
 
 setIntegrationTimeout();
@@ -469,7 +470,7 @@ describe('cloudflare-payload-nextjs generated logic', () => {
 
   describe('the collections', () => {
     interface Users {
-      Users: { hooks: { beforeDelete: ((args: unknown) => Promise<void>)[] } };
+      Users: { hooks: Parameters<typeof expectDeletesToKeepAUser>[0] };
     }
     interface MediaModule {
       MEDIA_CACHE_CONTROL: string;
@@ -483,14 +484,16 @@ describe('cloudflare-payload-nextjs generated logic', () => {
       };
     }
 
-    test('the last user cannot be deleted, any other can', async () => {
+    test('no delete leaves the site without a user', async () => {
       const access = await path('src/access/index.ts');
-      const { Users } = await load<Users>('src/collections/Users.ts', { '@/access': access, payload: await stub('payload') });
-      const [beforeDelete] = Users.hooks.beforeDelete;
-      const deleting = (totalDocs: number) => beforeDelete?.({ req: { payload: { count: async () => ({ totalDocs }) } } });
+      const keepAUser = await path('src/hooks/keep-a-user.ts', { payload: await stub('payload') });
+      const { Users } = await load<Users>('src/collections/Users.ts', {
+        '@/access': access,
+        '@/hooks/keep-a-user': keepAUser,
+        payload: await stub('payload'),
+      });
 
-      await expect(deleting(1)).rejects.toMatchObject({ message: 'The last user cannot be deleted', status: 403 });
-      await expect(deleting(2)).resolves.toBeUndefined();
+      await expectDeletesToKeepAUser(Users.hooks);
     });
 
     describe('media', () => {
