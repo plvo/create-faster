@@ -112,8 +112,8 @@ const WRITE_DEFAULT_ROLES_REMOTE = {
   description: 'Write the default roles into the production database, only when it has no role yet',
 };
 // Payload publishes `payload` and every `@payloadcms/*` package in lockstep, and each adapter peers on the exact core version, so one constant pins them all.
-// 3.90.0 and later hash passwords with 600,000 PBKDF2 iterations while the runtime of Cloudflare refuses more than 100,000, so nobody can sign in on Workers (payloadcms/payload#18274). The cloudflare-payload-nextjs blueprint is released once a Payload version that fixes it is published, and pins that version here.
-const PAYLOAD_VERSION = '3.91.0';
+// 3.93.0 is the first release with the `auth.passwordHashIterations` option: Payload 3.90.0 to 3.92.x hash passwords with 600,000 PBKDF2 iterations while the runtime of Cloudflare refuses more than 100,000 (payloadcms/payload#18274).
+const PAYLOAD_VERSION = '3.96.0';
 const PAYLOAD_PACKAGES = [
   'payload',
   '@payloadcms/next',
@@ -167,7 +167,7 @@ const NITRO_VERSION = '^3.0.260903-beta';
 // Workspace packages type-check on their own, without the app's wrangler-generated binding types.
 const WORKERS_TYPES_IN_PACKAGE = $when({ repo: 'turborepo', deployment: 'cloudflare' }, '^5.20261012.1');
 
-const WRANGLER_VERSION = '^4.148.0';
+const WRANGLER_VERSION = '^4.160.1';
 
 const ESLINT_VERSION = '^9.22.0';
 
@@ -1111,10 +1111,9 @@ export const META: Meta = {
             },
             nextjs: {
               dependencies: {
-                // OpenNext 1.20.12 is the first release that serves Next.js 16.4 (opennextjs/opennextjs-cloudflare#1355)
-                // and its `next` peer range starts at 16.4.1, so both ranges start there.
-                next: '^16.4.1',
-                '@opennextjs/cloudflare': '^1.20.12',
+                // OpenNext 1.21.0 peers `next >=16.4.5` (and `@payloadcms/next` 3.96.0 the same), so both ranges start there.
+                next: '^16.4.5',
+                '@opennextjs/cloudflare': '^1.21.0',
               },
               scripts: {
                 'build:cf': `${CLOUDFLARE_TYPEGEN} && opennextjs-cloudflare build`,
@@ -2088,7 +2087,7 @@ export const META: Meta = {
         },
         api: {
           dependencies: {
-            '@opennextjs/cloudflare': '^1.20.12',
+            '@opennextjs/cloudflare': '^1.21.0',
           },
           exports: {
             './pagination': './src/pagination.ts',
