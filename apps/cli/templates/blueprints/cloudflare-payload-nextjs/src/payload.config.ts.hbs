@@ -93,6 +93,8 @@ export default buildConfig({
     importMap: { baseDir: path.resolve(dirname) },
     user: Users.slug,
   },
+  // Workers refuse a PBKDF2 derivation above 100,000 iterations, and Payload hashes with 600,000 unless told otherwise.
+  auth: { passwordHashIterations: 100000 },
   collections: [Users, Media, Pages, Posts],
   cors: [appUrl],
   csrf: [appUrl],

@@ -207,6 +207,10 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
       expect(source).not.toMatch(/\bstorage:\s*\[/);
     });
 
+    test('hashes passwords with 100,000 PBKDF2 iterations, the most the runtime of Cloudflare accepts', () => {
+      expect(source).toMatch(/^ {2}auth:\s*\{\s*passwordHashIterations:\s*100000\s*\}/m);
+    });
+
     test('never pushes the schema: it only changes through committed migrations', () => {
       expect(source).toMatch(/sqliteD1Adapter\(\{[^}]*push:\s*false/s);
     });
