@@ -1,9 +1,8 @@
 import { PageView } from '@/components/page-view';
 import { getPage } from '@/lib/content.functions';
 import { metaOf, NOT_FOUND_META, siteNameOf } from '@/lib/page-metadata';
+import { HOME_SLUG } from '@/lib/paths';
 import { createFileRoute, notFound } from '@tanstack/react-router';
-
-const HOME_SLUG = 'home';
 
 // The page with the slug `home` is served here, and at `/home` nowhere.
 export const Route = createFileRoute('/_frontend/')({

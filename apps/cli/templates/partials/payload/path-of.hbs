@@ -1,0 +1,4 @@
+export function pathOf(collection: {{collection}}, slug: string): string {
+  if (collection === 'posts') return `/posts/${encodeURIComponent(slug)}`;
+  return slug === {{homeSlug}} ? '/' : `/${encodeURIComponent(slug)}`;
+}

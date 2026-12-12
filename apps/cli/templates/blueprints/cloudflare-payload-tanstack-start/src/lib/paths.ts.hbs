@@ -1,7 +1,7 @@
 export type SluggedCollection = 'pages' | 'posts';
 
+/** The slug of the page that is the home page: it is served at `/`, and its own address answers 404. */
+export const HOME_SLUG = 'home';
+
 /** The path of a document on the public site: the page with the slug `home` is the home page. */
-export function pathOf(collection: SluggedCollection, slug: string): string {
-  if (collection === 'posts') return `/posts/${encodeURIComponent(slug)}`;
-  return slug === 'home' ? '/' : `/${encodeURIComponent(slug)}`;
-}
+{{> payload/path-of collection="SluggedCollection" homeSlug="HOME_SLUG"}}

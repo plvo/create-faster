@@ -35,6 +35,7 @@ export const createServerFn = () => {
 };`,
   // createFileRoute(path)(options): the options, which hold the handlers.
   'router-route': 'export const createFileRoute = () => (options) => ({ options });',
+  'cloudflare-workers': "export const env = { PREVIEW_SECRET: 'the-secret' };",
   'start-server': `
 export const getCookie = (name) => globalThis.__request.cookies[name];
 export const getRequest = () => ({ headers: new Headers() });`,
@@ -272,6 +273,123 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
       expect(response.status).toBe(302);
       expect(response.headers.get('location')).toBe('/');
       expect(response.headers.get('set-cookie')).toBe('site-draft=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0');
+    });
+  });
+
+  describe('robots.txt', () => {
+    type Handler = (args: { request: Request }) => Response;
+    let robots: Handler;
+
+    beforeAll(async () => {
+      const { Route } = await load<{ Route: { options: { server: { handlers: { GET: Handler } } } } }>(
+        'src/routes/robots[.]txt.ts',
+        { '@/lib/app-url': await path('src/lib/app-url.ts'), '@tanstack/react-router': await stub('router-route') },
+      );
+      robots = Route.options.server.handlers.GET;
+    });
+
+    afterAll(() => {
+      Reflect.deleteProperty(process.env, 'APP_URL');
+    });
+
+    async function robotsFor(appUrl: string, requestHost: string): Promise<string> {
+      process.env.APP_URL = appUrl;
+      const response = robots({ request: new Request('http://internal/robots.txt', { headers: { host: requestHost } }) });
+      expect(response.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+      return response.text();
+    }
+
+    test('allows the public site, keeps /admin/ and /api/ out and names the sitemap on the production origin', async () => {
+      expect(await robotsFor('https://example.com', 'example.com')).toBe(
+        'User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /api/\n\nSitemap: https://example.com/sitemap.xml\n',
+      );
+    });
+
+    test('names the sitemap on the origin without the trailing slash of APP_URL', async () => {
+      expect(await robotsFor('https://example.com/', 'example.com')).toContain('Sitemap: https://example.com/sitemap.xml\n');
+    });
+
+    test.each([
+      ['a local run', 'http://localhost:3000', 'localhost:3000'],
+      ['a workers.dev address configured as the origin', 'https://site-web.account.workers.dev', 'site-web.account.workers.dev'],
+      ['the workers.dev address of a Worker that has a custom domain', 'https://example.com', 'site-web.account.workers.dev'],
+      ['a preview URL', 'https://example.com', 'abc123-site-web.account.workers.dev'],
+      ['a request with no host header', 'https://example.com', ''],
+    ])('disallows everything on %s', async (_title, appUrl, requestHost) => {
+      expect(await robotsFor(appUrl, requestHost)).toBe('User-agent: *\nDisallow: /\n');
+    });
+  });
+
+  describe('the preview link of the admin', () => {
+    let previewUrl: (collection: 'pages' | 'posts', slug: unknown) => string | null;
+
+    beforeAll(async () => {
+      const paths = await path('src/lib/paths.ts');
+      ({ previewUrl } = await load('src/lib/preview-url.ts', {
+        '@/lib/paths': paths,
+        'cloudflare:workers': await stub('cloudflare-workers'),
+      }));
+    });
+
+    test.each([
+      ['a page', 'pages', 'about', '/about'],
+      ['the page with the slug home, which is the home page', 'pages', 'home', '/'],
+      ['a post', 'posts', 'hello-world', '/posts/hello-world'],
+      ['a post named home, which is no home page', 'posts', 'home', '/posts/home'],
+      ['a slug that needs encoding', 'pages', 'a b&c', '/a%20b%26c'],
+    ] as const)('lands on the path of %s', (_title, collection, slug, path) => {
+      const url = new URL(previewUrl(collection, slug) ?? '', 'https://example.com');
+
+      expect(url.pathname).toBe('/preview');
+      expect(url.searchParams.get('path')).toBe(path);
+      expect(url.searchParams.get('previewSecret')).toBe('the-secret');
+    });
+
+    test.each([
+      ['a document without a slug', undefined],
+      ['an empty slug', ''],
+      ['a slug that is not a string', 42],
+    ])('has no link for %s', (_title, slug) => {
+      expect(previewUrl('pages', slug)).toBeNull();
+    });
+  });
+
+  describe('the admin that ensure-admin creates', () => {
+    type Credentials = { email: string; password: string } | { error: string };
+    let adminCredentials: (env: Record<string, string | undefined>, envFile: string) => Credentials;
+
+    beforeAll(async () => {
+      ({ adminCredentials } = await load('scripts/admin-credentials.ts'));
+    });
+
+    const credentials = { ADMIN_EMAIL: 'a@example.com', ADMIN_PASSWORD: 'a'.repeat(12) };
+
+    test('takes the email and password of the environment', () => {
+      expect(adminCredentials(credentials, '.env.admin')).toEqual({ email: 'a@example.com', password: 'a'.repeat(12) });
+    });
+
+    test.each([
+      ['both', {}],
+      ['the password', { ADMIN_EMAIL: 'a@example.com' }],
+      ['the email', { ADMIN_PASSWORD: 'a'.repeat(12) }],
+      ['both, empty', { ADMIN_EMAIL: '', ADMIN_PASSWORD: '' }],
+    ])('names the file when %s is missing', (_title, env) => {
+      expect(adminCredentials(env, '.env.admin')).toEqual({
+        error: 'Set ADMIN_EMAIL and ADMIN_PASSWORD in .env.admin (copy .env.admin.example).',
+      });
+    });
+
+    test('refuses a password under 12 characters against the production database, and only there', () => {
+      const remote = { ...credentials, PAYLOAD_CLOUDFLARE_REMOTE: 'true' };
+
+      expect(adminCredentials({ ...remote, ADMIN_PASSWORD: 'x'.repeat(11) }, '.env.admin')).toMatchObject({
+        error: expect.stringContaining('at least 12 characters'),
+      });
+      expect(adminCredentials({ ...remote, ADMIN_PASSWORD: 'x'.repeat(12) }, '.env.admin')).toMatchObject({ email: 'a@example.com' });
+      expect(adminCredentials({ ...credentials, ADMIN_PASSWORD: 'x' }, '.env.admin')).toMatchObject({ password: 'x' });
+      expect(adminCredentials({ ...credentials, ADMIN_PASSWORD: 'x', PAYLOAD_CLOUDFLARE_REMOTE: 'false' }, '.env.admin')).toMatchObject({
+        password: 'x',
+      });
     });
   });
 
