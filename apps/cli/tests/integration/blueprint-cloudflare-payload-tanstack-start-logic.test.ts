@@ -380,7 +380,7 @@ export const RichText = ({ converters, data }) => converters({ defaultConverters
     beforeAll(async () => {
       const { Route } = await load<{ Route: { options: { server: { handlers: { GET: Handler } } } } }>(
         'src/routes/robots[.]txt.ts',
-        { '@/lib/app-url': await path('src/lib/app-url.ts'), '@tanstack/react-router': await stub('router-route') },
+        { '@/lib/app-origin': await path('src/lib/app-origin.ts'), '@tanstack/react-router': await stub('router-route') },
       );
       robots = Route.options.server.handlers.GET;
     });
