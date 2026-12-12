@@ -42,6 +42,10 @@ const PROJECTS: { name: string; startApp?: string; args: string[] }[] = [
     args: ['--blueprint', 'cloudflare-payload-tanstack-start'],
   },
   {
+    name: 'cloudflare-payload-nextjs',
+    args: ['--blueprint', 'cloudflare-payload-nextjs'],
+  },
+  {
     name: 'start-hono-turbo',
     startApp: 'apps/admin',
     args: [
