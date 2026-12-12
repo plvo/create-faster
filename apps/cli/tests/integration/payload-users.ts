@@ -194,8 +194,9 @@ export function describeUsersKeepAUser({ load, path, stub }: GeneratedModules): 
 }
 
 /**
- * The migration of a generated project that makes the database refuse a delete of the last user: nothing a caller
- * sends reaches it, and the database serialises two deletes that each leave one user to the other.
+ * The migration of a generated project that makes the database refuse a delete of the last user: run on a real
+ * SQLite, a delete that would leave no row fails, whether it removes one row or every row at once, and the rollback of
+ * the migration lifts the refusal. Two deletes that each leave one row are not run at the same time here.
  */
 export function describeDatabaseKeepsAUser({ load, stub }: GeneratedModules, migration: string): void {
   describe('the database keeps a user', () => {
