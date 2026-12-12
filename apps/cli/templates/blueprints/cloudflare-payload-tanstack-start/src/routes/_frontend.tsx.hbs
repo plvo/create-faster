@@ -7,6 +7,9 @@ import { createFileRoute, Outlet } from '@tanstack/react-router';
 import appCss from '../styles.css?url';
 import richTextCss from '../styles/rich-text.css?url';
 
+// A minute is how long the header and the footer may be older than the site settings when a visitor moves around the site.
+const LAYOUT_STALE_TIME_MS = 60_000;
+
 // The public site: its stylesheet is loaded here and not in the root, so the reset of Tailwind never reaches the admin.
 export const Route = createFileRoute('/_frontend')({
   component: FrontendLayout,
@@ -18,6 +21,9 @@ export const Route = createFileRoute('/_frontend')({
   }),
   loader: () => getLayout(),
   notFoundComponent: NotFound,
+  // A link that preloads the next page counts the layout of the page in view as fresh too.
+  preloadStaleTime: LAYOUT_STALE_TIME_MS,
+  staleTime: LAYOUT_STALE_TIME_MS,
 });
 
 function FrontendLayout() {

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdir, symlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { cleanupTempDir, createTempDir, evaluateGeneratedModule, readTextFile, runCli } from './helpers';
+import { cleanupTempDir, createTempDir, evaluateGeneratedModule, REACT_ELEMENT_STUB, readTextFile, runCli } from './helpers';
 import { expectDeletesToKeepAUser } from './payload-users';
 import { setIntegrationTimeout } from './timeout';
 
@@ -179,6 +179,40 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
 
       signedIn = { id: 7 };
       expect(await content.getLayout()).toMatchObject({ draft: true });
+    });
+  });
+
+  describe('the layout of the public site', () => {
+    test('keeps the header and the footer for a while, so a navigation inside the site does not read them again', async () => {
+      // The components, the server function and the stylesheet URLs of the layout: the test reads its route options only.
+      const empty = join(tempDir, 'stubs', 'layout-imports.mjs');
+      await Bun.write(empty, 'export const DraftBanner = null, Footer = null, Header = null, NotFound = null, getLayout = null; export default "";');
+      const reactStub = join(tempDir, 'stubs', 'react.mjs');
+      await Bun.write(reactStub, REACT_ELEMENT_STUB);
+      const stubs = Object.fromEntries(
+        [
+          '@/components/draft-banner',
+          '@/components/footer',
+          '@/components/header',
+          '@/components/not-found',
+          '@/lib/content.functions',
+          '../styles.css?url',
+          '../styles/rich-text.css?url',
+        ].map((specifier) => [specifier, empty]),
+      );
+      const routerStub = join(tempDir, 'stubs', 'router.mjs');
+      await Bun.write(routerStub, 'export const createFileRoute = () => (options) => ({ options }); export const Outlet = () => null;');
+      const directory = join(tempDir, 'layout');
+      await mkdir(directory, { recursive: true });
+      const { Route } = await evaluateGeneratedModule<{ Route: { options: { preloadStaleTime?: number; staleTime?: number } } }>(
+        await readTextFile(web('src/routes/_frontend.tsx')),
+        join(directory, 'module.mjs'),
+        { ...stubs, '@tanstack/react-router': routerStub, react: reactStub },
+        'tsx',
+      );
+
+      expect(Route.options.staleTime).toBeGreaterThanOrEqual(30_000);
+      expect(Route.options.preloadStaleTime).toBe(Route.options.staleTime);
     });
   });
 
