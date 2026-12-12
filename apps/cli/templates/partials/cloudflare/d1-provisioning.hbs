@@ -38,9 +38,6 @@ Apply the migrations to the production database:
 {{/step}}
 {{> (blueprintPartial "d1-steps-after-migration")}}
 {{#step}}
-{{> (blueprintPartial "d1-defaults")}}
-{{/step}}
-{{#step}}
 {{#if deploy}}
 {{#if (hasBlueprintPartial "deploy-step")}}
 {{> (blueprintPartial "deploy-step")}}

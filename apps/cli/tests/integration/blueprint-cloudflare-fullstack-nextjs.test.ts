@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { $ } from 'bun';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { cleanupTempDir, createTempDir, fileExists, readTextFile, runCli } from './helpers';
+import { cleanupTempDir, createTempDir, expectInOrder, fileExists, readTextFile, runCli } from './helpers';
 import { setIntegrationTimeout } from './timeout';
 
 setIntegrationTimeout();
@@ -210,6 +210,16 @@ describe('Blueprint generation - cloudflare-fullstack-nextjs', () => {
     const matrix = await readTextFile(files[2] as string);
     expect(matrix).toContain('npm run db:roles');
     expect(matrix).toContain('npm run db:roles:remote');
+  });
+
+  test('the README writes the default roles to the production database between the remote migration and the deploy', async () => {
+    const readme = await readTextFile(join(projectPath, 'README.md'));
+    expectInOrder(readme, [
+      'npm run db:migrate:remote',
+      '5. Write the default roles to the production database.',
+      'npm run db:roles:remote',
+      '6. Deploy.',
+    ]);
   });
 
   test('generates the users datatable, create dialog, per-id page and users router', async () => {
