@@ -10,9 +10,17 @@ const PROJECT = 'site';
 const NOT_FOUND_TITLE = "title: 'Page not found'";
 // SidebarInset renders the main landmark of a dashboard.
 const MAIN_LANDMARK = /<(main|SidebarInset)[\s>]/g;
-// The page that answers any unknown URL: a `[...slug]` or optional `[[...slug]]` page with no static segment before it,
-// only route groups. One under a static segment, such as the Payload admin, answers that segment's URLs only.
-const CATCH_ALL_PAGE = /^(\([^/]+\)\/)*\[{1,2}\.\.\.[^\]/]+\]{1,2}\/page\.tsx$/;
+const ROUTE_GROUP = /^\([^/()]+\)$/;
+// `[...slug]` and the optional `[[...slug]]`.
+const CATCH_ALL_SEGMENT = /^\[{1,2}\.\.\.[^\]/]+\]{1,2}$/;
+
+// The page that answers any unknown URL: a catch-all page with no static segment before it, only route groups. One under
+// a static segment, such as the Payload admin, answers that segment's URLs only.
+const answersAnyUrl = (page: string): boolean => {
+  const segments = page.split('/');
+  const route = segments.slice(0, -1).filter((segment) => !ROUTE_GROUP.test(segment));
+  return segments.at(-1) === 'page.tsx' && route.length === 1 && CATCH_ALL_SEGMENT.test(route.join('/'));
+};
 
 const countMains = (source: string): number => source.match(MAIN_LANDMARK)?.length ?? 0;
 
@@ -58,7 +66,7 @@ describe.each(PROJECTS)('$title 404', ({ args, appNames }) => {
 
   async function reachedNotFound(appDirectory: string, files?: string[]) {
     const appRoot = join(appDirectory, 'src/app');
-    const catchAll = (files ?? (await pagesOf(appDirectory))).find((file) => CATCH_ALL_PAGE.test(file));
+    const catchAll = (files ?? (await pagesOf(appDirectory))).find(answersAnyUrl);
     const groupDirectory = catchAll ? dirname(dirname(catchAll)) : '.';
     // An app with several root layouts has none at the top: the layout of the group is the root one.
     const groupLayout = join(appRoot, groupDirectory, 'layout.tsx');
