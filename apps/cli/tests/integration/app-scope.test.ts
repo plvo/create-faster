@@ -29,12 +29,10 @@ const PROVIDED_BY_THE_ENVIRONMENT = new Set(['NODE_ENV', 'PORT', 'PORTLESS_URL']
 const isSetByAScript = (variable: string, scripts: { source: string }[]): boolean =>
   scripts.some(({ source }) => new RegExp(`^\\s*${variable}:`, 'm').test(source) && source.includes('spawnSync'));
 
-/** Whether a script of a package assigns the variable ahead of its command (`NAME=value command`). */
-const isAssignedByAPackageScript = (variable: string, project: Generated): boolean =>
-  [...project.manifests.values()].some(({ scripts }) =>
-    Object.values(scripts ?? {}).some((command) =>
-      command.split(/[\s&;|]+/).some((word) => word.startsWith(`${variable}=`)),
-    ),
+/** Whether a script of the package that reads the variable assigns it ahead of its command (`NAME=value command`). */
+const isAssignedByAScriptOf = (variable: string, manifest: Manifest | undefined): boolean =>
+  Object.values(manifest?.scripts ?? {}).some((command) =>
+    command.split(/[\s&;|]+/).some((word) => word.startsWith(`${variable}=`)),
   );
 
 /** Filled by the bundler: `import.meta.env.DEV` and the like. */
@@ -446,7 +444,7 @@ describe('apps receive what they use', () => {
               ? VITE_BUILT_INS.has(variable)
               : PROVIDED_BY_THE_ENVIRONMENT.has(variable) ||
                 isSetByAScript(variable, scripts) ||
-                isAssignedByAPackageScript(variable, project);
+                isAssignedByAScriptOf(variable, project.manifests.get(ownerOf(project, file)));
           if (!visible.has(variable) && !provided && !bindings.has(variable)) undeclared.push(`${file}: ${variable}`);
         }
       }
