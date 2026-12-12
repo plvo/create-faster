@@ -127,8 +127,9 @@ const PAYLOAD_PACKAGES = [
 ];
 // Payload prints Node deprecation warnings from its dependencies on every command. The option is added to those of the
 // environment, which `--import` of a preload or `--max-old-space-size` may already hold.
-// biome-ignore lint/suspicious/noTemplateCurlyInString: the shell expands ${NODE_OPTIONS:-} when the script runs
-const PAYLOAD_NODE_OPTIONS = 'NODE_OPTIONS="${NODE_OPTIONS:-} --no-deprecation"';
+const NO_DEPRECATION = '--no-deprecation';
+const nodeOptionsWith = (...flags: string[]) => `NODE_OPTIONS="\${NODE_OPTIONS:-} ${flags.join(' ')}"`;
+const PAYLOAD_NODE_OPTIONS = nodeOptionsWith(NO_DEPRECATION);
 const PAYLOAD_CLI = `${PAYLOAD_NODE_OPTIONS} payload`;
 const REMOTE_BINDINGS_RUNNER = '{{tsRunner}} scripts/remote.ts';
 // Payload 4 is in beta and every beta so far changed the SQL schema, a peer floor or the generated types, so the blueprint
@@ -148,7 +149,7 @@ const PAYLOAD_BETA_PACKAGES = [
 const PAYLOAD_BETA_REACT_VERSION = '19.3.1';
 const PAYLOAD_BETA_WRANGLER_VERSION = '~4.168.0';
 // `payload build` and `vite dev` bundle the admin and the Worker in one process: Node's default heap is too small for it.
-const withHeapOf = (megabytes: number) => PAYLOAD_NODE_OPTIONS.replace(/"$/, ` --max-old-space-size=${megabytes}"`);
+const withHeapOf = (megabytes: number) => nodeOptionsWith(NO_DEPRECATION, `--max-old-space-size=${megabytes}`);
 const PAYLOAD_BUILD_NODE_OPTIONS = withHeapOf(8000);
 const PAYLOAD_DEV_NODE_OPTIONS = withHeapOf(6144);
 // The Payload CLI aims `migrate` and `run` at the real D1 and R2 only when asked: a binding that wrangler.jsonc marks `remote` stays local otherwise.
