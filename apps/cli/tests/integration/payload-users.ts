@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { GeneratedModules } from './generated-modules';
+import { readTextFile } from './helpers';
 
 // The `Where` of Payload that the delete operations send, as far as these tests need it. The CLI does not depend on
 // `payload` (a generated project installs it), so its type cannot be imported here.
@@ -246,6 +247,18 @@ export function describeDatabaseKeepsAUser({ load, stub }: GeneratedModules, mig
       database.run('DELETE FROM users');
 
       expect(emails()).toEqual([]);
+    });
+  });
+}
+
+/** The agent notes of a generated project warn that the trigger of the last user is not in the Drizzle snapshot. */
+export function describeNotesOnTheTrigger(projectFile: (path: string) => string): void {
+  describe('the agent notes on the trigger of the last user', () => {
+    test('say that a migration that rebuilds users must create the trigger again', async () => {
+      const notes = await readTextFile(projectFile('docs/agents/payload.md'));
+
+      expect(notes).toMatch(/users_keep_a_user[^\n]*not in the Drizzle snapshot/);
+      expect(notes).toMatch(/migration that rebuilds `users`[^\n]*create the trigger again/);
     });
   });
 }

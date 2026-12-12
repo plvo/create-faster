@@ -12,6 +12,7 @@ import {
   runCli,
 } from './helpers';
 import { migrationFiles } from './payload-migrations';
+import { describeNotesOnTheTrigger } from './payload-users';
 import { setIntegrationTimeout } from './timeout';
 
 setIntegrationTimeout();
@@ -287,11 +288,7 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
       for (const migration of migrations) expect(files, migration).toContain(migration.replace(/\.ts$/, '.json'));
     });
 
-    test('the agent notes say that a migration that rebuilds users must create the trigger of the last user again', async () => {
-      const notes = await readTextFile(join(projectPath, 'docs/agents/payload.md'));
-      expect(notes).toMatch(/users_keep_a_user[^\n]*not in the Drizzle snapshot/);
-      expect(notes).toMatch(/migration that rebuilds `users`[^\n]*create the trigger again/);
-    });
+    describeNotesOnTheTrigger((file) => join(projectPath, file));
   });
 
   describe('the README', () => {
