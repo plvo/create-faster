@@ -1,10 +1,6 @@
-import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { chmod, copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { META } from '@/__meta__';
-import type { MetaBlueprint } from '@/types/meta';
+import { copyFile, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import {
   cleanupTempDir,
   createTempDir,
@@ -15,6 +11,27 @@ import {
   runCommand,
   startServer,
 } from './helpers';
+import {
+  adminPasswordHash,
+  count,
+  describeCronWorker,
+  fillSecrets,
+  firstRunScriptsOf,
+  largeMediaScript,
+  localBuckets,
+  localDatabase,
+  NO_CLOUDFLARE_ACCOUNT,
+  PASSWORD_HASH_PREFIX_OF_100K_ITERATIONS,
+  PBKDF2_LIMIT,
+  PREVIEW_SECRET,
+  BACKUP_TOKEN,
+  ADMIN_EMAIL,
+  adminPasswordOf,
+  pnpmEnvironment,
+  TIMEOUT_COMMAND,
+  TIMEOUT_INSTALL,
+  TIMEOUT_PREVIEW,
+} from './payload-e2e';
 
 /**
  * Generates the blueprint, installs it, follows the first-run steps and serves the production build in workerd under bun,
@@ -30,115 +47,11 @@ import {
  * (the count of a derivation comes from the prefix of the stored hash). The blueprint was not signed into on a deployed Worker.
  */
 
-const TIMEOUT_INSTALL = 400_000;
-const TIMEOUT_COMMAND = 300_000;
 const TIMEOUT_BUILD_CF = 600_000;
-const TIMEOUT_PREVIEW = 180_000;
 
 const PROJECT = 'payload-e2e';
-const STRICT_PNPM_MAJOR = 11;
-const FALLBACK_PNPM = ['env', 'pnpm_config_manage_package_manager_versions=false', 'npx', '--yes', 'pnpm@12'];
 
-const PBKDF2_LIMIT_PRELOAD = pathToFileURL(resolve(import.meta.dir, 'pbkdf2-limit.mjs')).href;
-/** The Node processes that hash a password run with the limit of Cloudflare. */
-const PBKDF2_LIMIT: Record<string, string> = { NODE_OPTIONS: `--import=${PBKDF2_LIMIT_PRELOAD}` };
-const PASSWORD_HASH_PREFIX_OF_100K_ITERATIONS = 'pbkdf2-sha256-100k-v1:';
-
-/** Nothing here talks to an account: a token that no account accepts and no account id, in every command that could reach one. */
-const NO_CLOUDFLARE_ACCOUNT: Record<string, string> = {
-  CLOUDFLARE_ACCOUNT_ID: '',
-  CLOUDFLARE_API_TOKEN: 'invalid-token-so-that-nothing-reaches-an-account',
-};
-
-const FIRST_RUN_SCRIPTS = ((META.blueprints['cloudflare-payload-nextjs'] as MetaBlueprint).firstRun ?? []).flatMap((step) =>
-  step.commands.flatMap((command) => ('script' in command ? [command.script] : [])),
-);
-
-/** Run by `payload run`: the Local API takes a file without the multipart parser, so only the hook of the collection stops it. */
-const LARGE_MEDIA_SCRIPT = `import { getPayloadClient } from '@/lib/payload';
-
-const payload = await getPayloadClient();
-const padding = ' '.repeat(21 * 1024 * 1024);
-const data = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><!--' + padding + '--></svg>');
-try {
-  await payload.create({
-    collection: 'media',
-    data: { alt: 'Too large' },
-    file: { data, mimetype: 'image/svg+xml', name: 'local-api-large.svg', size: data.length },
-  });
-  console.log('STORED');
-} catch (error) {
-  console.log('REFUSED', (error as { status?: number }).status);
-}
-process.exit(0);
-`;
-
-const ADMIN_EMAIL = 'admin@example.com';
-const ADMIN_PASSWORD = 'password';
-const PREVIEW_SECRET = 'e2e-preview-secret';
-const BACKUP_TOKEN = 'e2e-backup-token';
-
-/** A `pnpm` on PATH: the installed one from pnpm 11, else `pnpm@12` fetched through npx, as install-scripts.test.ts does. */
-async function pnpmEnvironment(shimDir: string): Promise<Record<string, string>> {
-  const installed = Bun.which('pnpm') ? Number.parseInt(Bun.spawnSync(['pnpm', '--version']).stdout.toString().trim(), 10) : 0;
-  if (installed >= STRICT_PNPM_MAJOR) return {};
-  await mkdir(shimDir, { recursive: true });
-  const shim = join(shimDir, 'pnpm');
-  await writeFile(shim, `#!/bin/sh\nexec ${FALLBACK_PNPM.join(' ')} "$@"\n`);
-  await chmod(shim, 0o755);
-  return { PATH: `${shimDir}:${process.env.PATH}` };
-}
-
-function localDatabase(projectDir: string): Database {
-  const directory = join(projectDir, '.wrangler/v3/d1/miniflare-D1DatabaseObject');
-  const files = Bun.spawnSync(['ls', directory]).stdout.toString().split('\n').filter((file) => file.endsWith('.sqlite'));
-  const file = files.find((candidate) => !candidate.startsWith('metadata'));
-  if (!file) throw new Error(`no local D1 database under ${directory}`);
-  return new Database(join(directory, file), { readonly: true });
-}
-
-function adminPasswordHash(projectDir: string): string {
-  const database = localDatabase(projectDir);
-  try {
-    return (database.query('SELECT hash FROM users WHERE email = ?').get(ADMIN_EMAIL) as { hash: string }).hash;
-  } finally {
-    database.close();
-  }
-}
-
-function count(projectDir: string, table: string): number {
-  const database = localDatabase(projectDir);
-  try {
-    return (database.query(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
-  } finally {
-    database.close();
-  }
-}
-
-/** The keys of each local R2 bucket (one database file each) under the persisted state of the repository. */
-function localBuckets(projectDir: string): Record<string, string[]> {
-  const directory = join(projectDir, '.wrangler/v3/r2/miniflare-R2BucketObject');
-  const buckets: Record<string, string[]> = {};
-  for (const file of Bun.spawnSync(['ls', directory]).stdout.toString().split('\n').filter((name) => name.endsWith('.sqlite'))) {
-    const database = new Database(join(directory, file), { readonly: true });
-    try {
-      if (!database.query("SELECT 1 FROM sqlite_master WHERE name = '_mf_objects'").get()) continue;
-      buckets[file] = (database.query('SELECT key FROM _mf_objects').all() as { key: string }[]).map(({ key }) => key);
-    } finally {
-      database.close();
-    }
-  }
-  return buckets;
-}
-
-/** Replaces the blank secrets of a copied `.env` the way the first-run steps tell a developer to. */
-async function fillSecrets(file: string, values: Record<string, string>): Promise<void> {
-  let content = await readFile(file, 'utf8');
-  for (const [name, value] of Object.entries(values)) {
-    content = content.replace(new RegExp(`^${name}=.*$`, 'm'), `${name}=${value}`);
-  }
-  await writeFile(file, content);
-}
+const FIRST_RUN_SCRIPTS = firstRunScriptsOf('cloudflare-payload-nextjs');
 
 describe.each(['bun', 'npm', 'pnpm'])('blueprint-cloudflare-payload-nextjs under %s', (pm) => {
   let tempDir: string;
@@ -292,7 +205,7 @@ describe.each(['bun', 'npm', 'pnpm'])('blueprint-cloudflare-payload-nextjs under
       const login = await fetch(new URL('/api/users/login', dev.url), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+        body: JSON.stringify({ email: ADMIN_EMAIL, password: await adminPasswordOf(webDir) }),
       });
       expect(login.status).toBe(200);
     } finally {
@@ -434,7 +347,7 @@ describe.each(['bun', 'npm', 'pnpm'])('blueprint-cloudflare-payload-nextjs under
       expect(adminPasswordHash(projectDir).startsWith(PASSWORD_HASH_PREFIX_OF_100K_ITERATIONS)).toBe(true);
       const response = await json('/api/users/login', {
         method: 'POST',
-        body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+        body: JSON.stringify({ email: ADMIN_EMAIL, password: await adminPasswordOf(webDir) }),
       });
       const body = (await response.json()) as { token?: string };
       expect(response.status, JSON.stringify(body)).toBe(200);
@@ -611,7 +524,7 @@ describe.each(['bun', 'npm', 'pnpm'])('blueprint-cloudflare-payload-nextjs under
     });
 
     test('refuses a file over the limit that the Local API receives, which skips the multipart parser', async () => {
-      await writeFile(join(webDir, 'scripts/e2e-large-media.ts'), LARGE_MEDIA_SCRIPT);
+      await writeFile(join(webDir, 'scripts/e2e-large-media.ts'), largeMediaScript(''));
       const before = count(projectDir, 'media');
       const result = await run([pm, 'run', 'payload', ...(pm === 'npm' ? ['--'] : []), 'run', 'scripts/e2e-large-media.ts'], webDir);
       await rm(join(webDir, 'scripts/e2e-large-media.ts'), { force: true });
@@ -628,76 +541,13 @@ describe.each(['bun', 'npm', 'pnpm'])('blueprint-cloudflare-payload-nextjs under
     });
   });
 
-  describe('the cron Worker', () => {
-    let cron: RunningServer;
-    let cronUrl: string;
-    const backupManifests = () =>
-      Object.values(localBuckets(projectDir))
-        .flat()
-        .filter((key) => /^backups\/.+\/manifest\.json$/.test(key));
-
-    beforeAll(async () => {
-      requireFirstRun();
-      const cronPort = await getFreePort();
-      const inspectorPort = await getFreePort();
-      cron = await startServer([pm, 'run', 'dev', '--', '--ip', '127.0.0.1', '--inspector-port', String(inspectorPort)], cronDir, {
-        port: cronPort,
-        readyTimeout: TIMEOUT_PREVIEW,
-        env: { ...env, ...NO_CLOUDFLARE_ACCOUNT, PORT: String(cronPort) },
-      });
-      cronUrl = `http://127.0.0.1:${cronPort}`;
-    }, TIMEOUT_PREVIEW + 30_000);
-
-    afterAll(async () => {
-      await cron?.stop();
-    });
-
-    test('refuses a backup request without the token or with another', async () => {
-      const url = `${cronUrl}/backup/run`;
-      expect((await fetch(url, { method: 'POST' })).status).toBe(401);
-      expect((await fetch(url, { method: 'POST', headers: { Authorization: 'Bearer another-token' } })).status).toBe(401);
-      expect(backupManifests()).toEqual([]);
-    });
-
-    test('writes a backup with a manifest to its own bucket when asked, away from the media', async () => {
-      const response = await fetch(`${cronUrl}/backup/run`, { method: 'POST', headers: { Authorization: `Bearer ${BACKUP_TOKEN}` } });
-      expect(response.status).toBe(200);
-      const { prefix, tables } = (await response.json()) as { prefix: string; tables: number };
-      expect(tables).toBeGreaterThan(10);
-
-      const buckets = Object.values(localBuckets(projectDir));
-      const withBackups = buckets.filter((keys) => keys.some((key) => key.startsWith('backups/')));
-      expect(withBackups).toHaveLength(1);
-      expect(withBackups[0]?.every((key) => key.startsWith('backups/'))).toBe(true);
-
-      const manifest = await run(
-        ['sh', '-c', `${pm === 'bun' ? 'bunx' : 'npx'} wrangler r2 object get ${PROJECT}-backups/${prefix}manifest.json --local --persist-to ../../.wrangler --pipe`],
-        cronDir,
-        NO_CLOUDFLARE_ACCOUNT,
-      );
-      expect(manifest.exitCode, manifest.stderr).toBe(0);
-      const parsed = JSON.parse(manifest.stdout.slice(manifest.stdout.indexOf('{'))) as { tables: { name: string; rows: number }[] };
-      const pages = parsed.tables.find((table) => table.name === 'pages');
-      expect(pages?.rows).toBeGreaterThanOrEqual(2);
-      expect(parsed.tables.some((table) => table.name.startsWith('_cf_') || table.name.startsWith('sqlite_'))).toBe(false);
-    });
-
-    test('runs the backup when the schedule fires', async () => {
-      const before = backupManifests().length;
-      expect(before).toBeGreaterThan(0);
-      // A backup is named after the second it starts: wait for the next one, or the scheduled run would rewrite the last.
-      await Bun.sleep(1100);
-
-      const fired = await fetch(`${cronUrl}/cdn-cgi/local/explorer/api/local/scheduled?worker=${PROJECT}-cron`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cron: '0 3 * * *' }),
-      });
-      expect(fired.status, await fired.text()).toBeLessThan(300);
-
-      const deadline = Date.now() + 30_000;
-      while (backupManifests().length === before && Date.now() < deadline) await Bun.sleep(500);
-      expect(backupManifests()).toHaveLength(before + 1);
-    }, TIMEOUT_PREVIEW);
+  describeCronWorker({
+    pm,
+    projectName: PROJECT,
+    projectDir: () => projectDir,
+    cronDir: () => cronDir,
+    env: () => env,
+    run,
+    requireFirstRun,
   });
 });

@@ -18,6 +18,7 @@ const PRISMA_SEED_COMMAND = 'prisma db seed';
 const KNOWN_SEEDING_BLUEPRINTS = [
   'cloudflare-fullstack-nextjs',
   'cloudflare-payload-nextjs',
+  'cloudflare-payload-tanstack-start',
   'dapp-privy-nextjs',
   'dapp-rainbowkit-nextjs',
   'multitenant-saas-nextjs',

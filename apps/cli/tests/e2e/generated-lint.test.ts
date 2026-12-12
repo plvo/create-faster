@@ -32,6 +32,7 @@ const BLUEPRINTS = [
   'cloudflare-static-site-nextjs',
   'cloudflare-fullstack-nextjs',
   'cloudflare-payload-nextjs',
+  'cloudflare-payload-tanstack-start',
   'showcase-nextjs',
 ];
 

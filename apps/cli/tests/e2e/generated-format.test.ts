@@ -37,6 +37,11 @@ const PROJECTS: { name: string; startApp?: string; args: string[] }[] = [
     args: ['--blueprint', 'org-dashboard-tanstack-start'],
   },
   {
+    name: 'cloudflare-payload-tanstack-start',
+    startApp: 'apps/web',
+    args: ['--blueprint', 'cloudflare-payload-tanstack-start'],
+  },
+  {
     name: 'start-hono-turbo',
     startApp: 'apps/admin',
     args: [
