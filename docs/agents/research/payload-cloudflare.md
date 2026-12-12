@@ -12,6 +12,8 @@ Findings for a blueprint that ships Payload CMS on Cloudflare Workers (D1 for th
 
 **Decision: Next.js through OpenNext, Payload 3.x.** A TanStack Start variant (`extends`) waits for Payload 4 stable with a Workers path.
 
+Outcome: Payload 4 beta gained a Workers path (`with-cloudflare-d1-tanstack`), and the TanStack Start variant ships as the standalone, experimental blueprint `cloudflare-payload-tanstack-start`, not through `extends`: see `payload-tanstack-cloudflare.md`.
+
 ## 2. Versions (npm, 2026-10-21) [V]
 
 | Package | Version |

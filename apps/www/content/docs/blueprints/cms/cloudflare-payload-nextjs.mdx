@@ -21,7 +21,7 @@ It starts from the shape of Payload's own Cloudflare template (`with-cloudflare-
 - Database: [→ Cloudflare D1](/docs/database/d1), **without an ORM**. Payload owns the schema and its migrations, so there is no `packages/db`, no Drizzle file and no `db:generate` script.
 - Deployment: [→ Cloudflare](/docs/deployment/cloudflare)
 
-Payload 3.x supports Next.js only, which is why there is no TanStack Start variant. `payload` and every `@payloadcms/*` package are pinned to one exact version, 3.96.0, declared once in META (`PAYLOAD_VERSION`): Payload publishes them together and each adapter checks the version of the core. 3.93.0 is the lowest version the project runs on, because it is the first with the `auth.passwordHashIterations` option (see [Password hashing on Workers](#password-hashing-on-workers)).
+Payload 3.x supports Next.js only; the TanStack Start counterpart runs on the Payload 4 beta: [Payload CMS 4 beta, TanStack Start (Cloudflare)](/docs/blueprints/cms/cloudflare-payload-tanstack-start). `payload` and every `@payloadcms/*` package are pinned to one exact version, 3.96.0, declared once in META (`PAYLOAD_VERSION`): Payload publishes them together and each adapter checks the version of the core. 3.93.0 is the lowest version the project runs on, because it is the first with the `auth.passwordHashIterations` option (see [Password hashing on Workers](#password-hashing-on-workers)).
 
 ## Architecture
 
