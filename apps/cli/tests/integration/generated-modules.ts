@@ -5,14 +5,18 @@ import { cleanupTempDir, createTempDir, evaluateGeneratedModule, readTextFile, r
 
 const REPO_NODE_MODULES = resolve(import.meta.dir, '../../../../node_modules');
 
-/** The `APIError` of Payload, which the generated modules throw. */
-const PAYLOAD_STUB = `
+const STUBS: Record<string, string> = {
+  // The `APIError` of Payload, which the generated modules throw.
+  payload: `
 export class APIError extends Error {
   constructor(message, status) {
     super(message);
     this.status = status;
   }
-}`;
+}`,
+  // The `sql` tag of the D1 adapter of Payload, as the text of the query.
+  'd1-sql': 'export const sql = (strings, ...values) => strings.reduce((text, part, i) => text + values[i - 1] + part);',
+};
 
 export interface GeneratedModules {
   /** The folder the project is generated in, and where the stand-ins and the evaluated modules are written. */
@@ -35,7 +39,7 @@ export interface GeneratedModules {
 interface GeneratedModulesOptions {
   blueprint: string;
   project: string;
-  /** The source of the stand-ins, by name; `payload` is provided. */
+  /** The source of the stand-ins, by name, next to `payload` and `d1-sql`, which are provided. */
   stubs?: Record<string, string>;
 }
 
@@ -44,7 +48,7 @@ interface GeneratedModulesOptions {
  * stand-ins for the packages they import. Call it inside a `describe`.
  */
 export function generatedModules({ blueprint, project, stubs = {} }: GeneratedModulesOptions): GeneratedModules {
-  const sources: Record<string, string> = { payload: PAYLOAD_STUB, ...stubs };
+  const sources: Record<string, string> = { ...STUBS, ...stubs };
   let tempDir: string;
   let projectPath: string;
   let loads = 0;

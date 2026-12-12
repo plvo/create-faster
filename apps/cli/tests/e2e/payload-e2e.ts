@@ -75,6 +75,16 @@ export function count(projectDir: string, table: string): number {
   }
 }
 
+/** The triggers of the local D1 database, which a migration of the project created. */
+function triggers(projectDir: string): string[] {
+  const database = localDatabase(projectDir);
+  try {
+    return (database.query("SELECT name FROM sqlite_master WHERE type = 'trigger'").all() as { name: string }[]).map(({ name }) => name);
+  } finally {
+    database.close();
+  }
+}
+
 /** The keys of each local R2 bucket (one database file each) under the persisted state of the repository. */
 export function localBuckets(projectDir: string): Record<string, string[]> {
   const directory = join(projectDir, '.wrangler/v3/r2/miniflare-R2BucketObject');
@@ -378,17 +388,29 @@ export function describeEditorApi(context: ApiContext, { get, json, signIn }: Pr
     expect(await (await get('/sitemap.xml')).text()).not.toContain('after-rename');
   });
 
-  test('keeps the last user: no delete, by id or of every user at once, leaves the site without one', async () => {
+  test('keeps the last user, and tells a caller nothing about the users a delete would remove', async () => {
     const adminId = await idOf(await json(`/api/users?where[email][equals]=${ADMIN_EMAIL}`));
     const everyUser = '/api/users?where[id][exists]=true';
     expect((await json(`/api/users/${adminId}`, { method: 'DELETE' })).status).toBe(403);
     expect((await json(everyUser, { method: 'DELETE' })).status).toBe(403);
     expect(count(context.projectDir(), 'users')).toBe(1);
+    expect(triggers(context.projectDir())).toEqual(['users_keep_a_user']);
 
     const password = randomUUID();
     const second = await json('/api/users', { method: 'POST', body: JSON.stringify({ email: 'second@example.com', password }) });
     expect(second.status, await second.text()).toBe(201);
     expect((await json(everyUser, { method: 'DELETE' })).status).toBe(403);
+    expect(count(context.projectDir(), 'users')).toBe(2);
+
+    // The where matches both users when `hash` exists, and the second one alone when it does not.
+    const onHash = (exists: boolean) =>
+      `/api/users?where[or][0][hash][exists]=${exists}&where[or][1][email][equals]=second@example.com`;
+    const asVisitor = await Promise.all([true, false].map((exists) => get(onHash(exists), { method: 'DELETE' })));
+    expect(asVisitor.map((response) => response.status)).toEqual([403, 403]);
+    expect(await asVisitor[0]?.text()).toBe(await asVisitor[1]?.text());
+    const asEditor = await Promise.all([true, false].map((exists) => json(onHash(exists), { method: 'DELETE' })));
+    expect(asEditor.map((response) => response.status)).toEqual([400, 400]);
+    expect(await asEditor[0]?.text()).toBe(await asEditor[1]?.text());
     expect(count(context.projectDir(), 'users')).toBe(2);
 
     const secondId = await idOf(await json('/api/users?where[email][equals]=second@example.com'));

@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { generatedModules } from './generated-modules';
 import { elementsOf, evaluateGeneratedModule, REACT_ELEMENT_STUB, readTextFile, renderElementTree } from './helpers';
-import { expectDeletesToKeepAUser } from './payload-users';
+import { describeDatabaseKeepsAUser, describeUsersKeepAUser } from './payload-users';
 import { setIntegrationTimeout } from './timeout';
 
 setIntegrationTimeout();
@@ -40,11 +40,12 @@ export const getRequest = () => ({ headers: new Headers() });`,
 };
 
 describe('cloudflare-payload-tanstack-start generated logic', () => {
-  const { load, path, stub, tempDir, web } = generatedModules({
+  const modules = generatedModules({
     blueprint: 'cloudflare-payload-tanstack-start',
     project: 'payload-tanstack-logic',
     stubs: STUBS,
   });
+  const { load, path, stub, tempDir, web } = modules;
 
   describe('what a visitor reads', () => {
     interface Content {
@@ -422,14 +423,7 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
   });
 
   describe('the users', () => {
-    test('no delete leaves the site without a user', async () => {
-      const keepAUser = await path('src/hooks/keep-a-user.ts', { payload: await stub('payload') });
-      const { Users } = await load<{ Users: { hooks: Parameters<typeof expectDeletesToKeepAUser>[0] } }>(
-        'src/collections/Users.ts',
-        { '@/access': await path('src/access/index.ts'), '@/hooks/keep-a-user': keepAUser, payload: await stub('payload') },
-      );
-
-      await expectDeletesToKeepAUser(Users.hooks);
-    });
+    describeUsersKeepAUser(modules);
+    describeDatabaseKeepsAUser(modules, 'src/migrations/20261212_130000_keep_a_user.ts');
   });
 });

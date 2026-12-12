@@ -1,6 +1,7 @@
 import * as migration_20261021_133016_initial from './20261021_133016_initial';
 import * as migration_20261021_133100_revalidations from './20261021_133100_revalidations';
 import * as migration_20261021_133200_published_at_index from './20261021_133200_published_at_index';
+import * as migration_20261212_130000_keep_a_user from './20261212_130000_keep_a_user';
 
 export const migrations = [
   {
@@ -17,5 +18,10 @@ export const migrations = [
     up: migration_20261021_133200_published_at_index.up,
     down: migration_20261021_133200_published_at_index.down,
     name: '20261021_133200_published_at_index'
+  },
+  {
+    up: migration_20261212_130000_keep_a_user.up,
+    down: migration_20261212_130000_keep_a_user.down,
+    name: '20261212_130000_keep_a_user',
   },
 ];

@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { generatedModules } from './generated-modules';
-import { expectDeletesToKeepAUser } from './payload-users';
+import { describeDatabaseKeepsAUser, describeUsersKeepAUser } from './payload-users';
 import { setIntegrationTimeout } from './timeout';
 
 setIntegrationTimeout();
@@ -74,11 +74,12 @@ export default {
 };
 
 describe('cloudflare-payload-nextjs generated logic', () => {
-  const { load, path, projectFile, stub, web } = generatedModules({
+  const modules = generatedModules({
     blueprint: 'cloudflare-payload-nextjs',
     project: 'payload-logic',
     stubs: STUBS,
   });
+  const { load, path, projectFile, stub, web } = modules;
   const cron = (file: string) => projectFile(join('apps/cron', file));
 
   // The backup and the HTTP logger write to the console: the tests keep it to check it.
@@ -421,9 +422,6 @@ describe('cloudflare-payload-nextjs generated logic', () => {
   });
 
   describe('the collections', () => {
-    interface Users {
-      Users: { hooks: Parameters<typeof expectDeletesToKeepAUser>[0] };
-    }
     interface MediaModule {
       MEDIA_CACHE_CONTROL: string;
       Media: {
@@ -436,17 +434,8 @@ describe('cloudflare-payload-nextjs generated logic', () => {
       };
     }
 
-    test('no delete leaves the site without a user', async () => {
-      const access = await path('src/access/index.ts');
-      const keepAUser = await path('src/hooks/keep-a-user.ts', { payload: await stub('payload') });
-      const { Users } = await load<Users>('src/collections/Users.ts', {
-        '@/access': access,
-        '@/hooks/keep-a-user': keepAUser,
-        payload: await stub('payload'),
-      });
-
-      await expectDeletesToKeepAUser(Users.hooks);
-    });
+    describeUsersKeepAUser(modules);
+    describeDatabaseKeepsAUser(modules, 'src/migrations/20261212_130000_keep_a_user.ts');
 
     describe('media', () => {
       let media: MediaModule;

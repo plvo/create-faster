@@ -1,9 +1,15 @@
 import * as migration_20261212_120000_initial from './20261212_120000_initial';
+import * as migration_20261212_130000_keep_a_user from './20261212_130000_keep_a_user';
 
 export const migrations = [
   {
     up: migration_20261212_120000_initial.up,
     down: migration_20261212_120000_initial.down,
     name: '20261212_120000_initial'
+  },
+  {
+    up: migration_20261212_130000_keep_a_user.up,
+    down: migration_20261212_130000_keep_a_user.down,
+    name: '20261212_130000_keep_a_user',
   },
 ];

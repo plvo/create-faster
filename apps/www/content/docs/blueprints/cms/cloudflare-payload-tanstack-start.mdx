@@ -83,7 +83,7 @@ docs/agents/{payload,cloudflare-deploy,media}.md
 - **Posts** have a cover image, an excerpt, rich text (Lexical) and a publication date. They are listed at `/posts`, newest first.
 - **Media** require an `alt`. They are images only, up to 20 MB.
 - **Site settings** (a global) hold the site name, the header links (8 at most) and the footer text.
-- **Users** are editors with access to the whole admin. The last user cannot be deleted, because an empty users collection lets the next visitor create the first one.
+- **Users** are editors with access to the whole admin. The last user cannot be deleted, because an empty users collection lets the next visitor create the first one: a hook refuses the delete, and a trigger of the database (migration `keep_a_user`) refuses two deletes that run at the same time.
 - Pages and posts have SEO fields (`seoPlugin`, usable now that its endpoints are admin-only), drafts with autosave, and at most 50 versions per document. Anyone reads a published document; a signed-in user also reads drafts. Payload 4 versions every collection unless told otherwise, so Users, Media and the global say `versions: false`.
 
 The public site also serves `sitemap.xml` (published pages and posts) and `robots.txt`. `robots.txt` disallows everything on `localhost` and on a `workers.dev` address, so the site is not indexed until it is served from a custom domain set as `APP_URL`; on the production origin it allows the site and disallows `/admin/` and `/api/`.
