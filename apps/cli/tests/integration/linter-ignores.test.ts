@@ -189,7 +189,7 @@ describe('linter ignore lists', () => {
   });
   // The files a tool of the blueprint writes and the repository commits (Payload's types, import map and migrations) must stay
   // byte-identical to its output, so no linter or formatter rewrites them or reports on them.
-  describe.each([
+  const PAYLOAD_BLUEPRINTS = [
     {
       blueprint: 'cloudflare-payload-nextjs',
       eslintConfig: 'packages/eslint-config/next.js',
@@ -208,8 +208,10 @@ describe('linter ignore lists', () => {
         'apps/web/src/migrations/20261212_120000_initial.ts',
       ],
     },
-  ])('files $blueprint generates', ({ blueprint: BLUEPRINT, eslintConfig, generated: GENERATED }) => {
-    const patterns = ((META.blueprints[BLUEPRINT] as MetaBlueprint).generatedFiles ?? []).filter(
+  ];
+
+  describe.each(PAYLOAD_BLUEPRINTS)('files $blueprint generates', ({ blueprint, eslintConfig, generated }) => {
+    const patterns = ((META.blueprints[blueprint] as MetaBlueprint).generatedFiles ?? []).filter(
       (file): file is string => typeof file === 'string',
     );
 
@@ -225,7 +227,7 @@ describe('linter ignore lists', () => {
 
     test('the blueprint names the files Payload writes, and each is matched by a pattern', () => {
       expect(patterns.length).toBeGreaterThan(0);
-      for (const file of GENERATED) {
+      for (const file of generated) {
         expect(
           patterns.some((pattern) => new Bun.Glob(pattern).match(file)),
           file,
@@ -235,14 +237,14 @@ describe('linter ignore lists', () => {
     });
 
     test.each(IGNORE_FILES)('%s lists them in %s', async (linter, file) => {
-      const dir = await generate(`${linter}-${file.replaceAll(/\W/g, '-')}-${BLUEPRINT}`, linter, ['--blueprint', BLUEPRINT]);
+      const dir = await generate(`${linter}-${file.replaceAll(/\W/g, '-')}-${blueprint}`, linter, ['--blueprint', blueprint]);
       const content = await readTextFile(join(dir, file));
       for (const pattern of patterns) expect(content, pattern).toContain(pattern);
     });
+  });
 
-    test('a project without the blueprint lists none of them', async () => {
-      const dir = await generate(`biome-no-payload-${BLUEPRINT}`, 'biome', ['--app', 'web:nextjs']);
-      expect(await readTextFile(join(dir, 'biome.json'))).not.toContain('payload-types');
-    });
+  test('a project without a Payload blueprint lists none of them', async () => {
+    const dir = await generate('biome-no-payload', 'biome', ['--app', 'web:nextjs']);
+    expect(await readTextFile(join(dir, 'biome.json'))).not.toContain('payload-types');
   });
 });
