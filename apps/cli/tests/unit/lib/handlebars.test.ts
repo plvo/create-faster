@@ -62,6 +62,19 @@ describe('Handlebars helpers', () => {
     });
   });
 
+  describe('orElse', () => {
+    const template = Handlebars.compile('{{#with (orElse name "fallback") as |value|}}{{#each @root.items}}{{value}} {{/each}}{{/with}}');
+
+    test('gives the value to the blocks inside, loops included', () => {
+      expect(template({ name: 'given', items: [1, 2] })).toBe('given given ');
+    });
+
+    test('gives the fallback when the value is missing or empty', () => {
+      expect(template({ items: [1] })).toBe('fallback ');
+      expect(template({ name: '', items: [1] })).toBe('fallback ');
+    });
+  });
+
   describe('and with a list', () => {
     test('treats an empty list as falsy, as {{#if}} does', () => {
       const template = Handlebars.compile('{{#if (and a b)}}yes{{else}}no{{/if}}');

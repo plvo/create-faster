@@ -36,7 +36,8 @@ Give each secret a value in the shell, and keep each value (a password manager):
 {{/each}}
 {{/step}}
 {{/if}}
-{{#each apps}}
+{{#with (orElse urlVariable "NEXT_PUBLIC_APP_URL") as |productionUrl|}}
+{{#each @root.apps}}
 {{#step}}
 {{#if (eq stackName "nextjs")}}
 Build the `{{appName}}` Worker{{#if (appSecrets)}}, write its secrets to a file (gitignored){{/if}}, deploy it{{#if (appSecrets)}} with the file{{/if}}{{#if (appSecrets)}} and delete the file: the Worker holds the secrets now{{/if}}.
@@ -46,7 +47,7 @@ Deploy the `{{appName}}` Worker{{#if (appSecrets)}} with its secrets in a file (
 
    ```bash
 {{#if (appSecrets)}}
-   printf '{{#each (appSecretDetails)}}{{name}}=%s\n{{/each}}'{{#each (appSecretDetails)}} "${{#if origin}}{{#if ../../urlVariable}}{{../../urlVariable}}{{else}}NEXT_PUBLIC_APP_URL{{/if}}{{else}}{{name}}{{/if}}"{{/each}} > {{#if (isMono)}}apps/{{appName}}/{{/if}}.prod.env
+   printf '{{#each (appSecretDetails)}}{{name}}=%s\n{{/each}}'{{#each (appSecretDetails)}} "${{#if origin}}{{productionUrl}}{{else}}{{name}}{{/if}}"{{/each}} > {{#if (isMono)}}apps/{{appName}}/{{/if}}.prod.env
 {{/if}}
 {{#if (eq stackName "nextjs")}}
    {{#inDirectory "apps" appName}}{{runScript "build:cf"}}{{/inDirectory}}
@@ -66,9 +67,10 @@ Deploy the `{{appName}}` Worker{{#if (appSecrets)}} with its secrets in a file (
 Check the site, with a retry: routes answer 404 for about a minute after `wrangler deploy`.
 
    ```bash
-   for i in $(seq 1 12); do curl -fsS -o /dev/null "${{#if urlVariable}}{{urlVariable}}{{else}}NEXT_PUBLIC_APP_URL{{/if}}/" && break; sleep 10; done
+   for i in $(seq 1 12); do curl -fsS -o /dev/null "${{productionUrl}}/" && break; sleep 10; done
    ```
 {{/step}}
+{{/with}}
 {{/orderedSteps}}
 {{#if (hasAppScript "build:cf")}}
 
