@@ -1,15 +1,11 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdir, symlink } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { cleanupTempDir, createTempDir, evaluateGeneratedModule, readTextFile, runCli } from './helpers';
+import { join } from 'node:path';
+import { generatedModules } from './generated-modules';
 import { expectDeletesToKeepAUser } from './payload-users';
 import { setIntegrationTimeout } from './timeout';
 
 setIntegrationTimeout();
-
-const REPO_NODE_MODULES = resolve(import.meta.dir, '../../../../node_modules');
-const PROJECT = 'payload-logic';
 
 // The recorder the stand-ins of Next.js and React write to, and the Payload client of the stand-in for the Local API.
 interface Recorder {
@@ -62,13 +58,6 @@ export const cache = (fn) => {
   };
 };`,
   'payload-client': 'export const getPayloadClient = async () => globalThis.__payload;',
-  payload: `
-export class APIError extends Error {
-  constructor(message, status) {
-    super(message);
-    this.status = status;
-  }
-}`,
   'opennext-config': 'export const defineCloudflareConfig = (config) => config;',
   'opennext-with-payload': 'export const withPayload = (config) => config;',
   'opennext-dev': 'export const initOpenNextCloudflareForDev = () => {};',
@@ -85,60 +74,23 @@ export default {
 };
 
 describe('cloudflare-payload-nextjs generated logic', () => {
-  let tempDir: string;
-  let projectPath: string;
-  let loads = 0;
-  const web = (path: string) => join(projectPath, 'apps/web', path);
-  const cron = (path: string) => join(projectPath, 'apps/cron', path);
+  const { load, path, projectFile, stub, web } = generatedModules({
+    blueprint: 'cloudflare-payload-nextjs',
+    project: 'payload-logic',
+    stubs: STUBS,
+  });
+  const cron = (file: string) => projectFile(join('apps/cron', file));
 
   // The backup and the HTTP logger write to the console: the tests keep it to check it.
   const originalLog = console.log;
   let logged: string[] = [];
 
-  /** A stand-in module, written once. */
-  async function stub(name: string): Promise<string> {
-    const path = join(tempDir, 'stubs', `${name}.mjs`);
-    if (!(await Bun.file(path).exists())) await Bun.write(path, STUBS[name] as string);
-    return path;
-  }
-
-  /**
-   * The generated module, written to a directory of its own so that every load is fresh (React's cache() and the state of
-   * a module do not leak from a test to the next). `imports` maps the specifiers it imports to stand-ins or to other
-   * evaluated modules.
-   */
-  async function load<T>(source: string, imports: Record<string, string>): Promise<T> {
-    loads += 1;
-    const directory = join(tempDir, `load-${loads}`);
-    await mkdir(directory, { recursive: true });
-    return evaluateGeneratedModule<T>(await readTextFile(web(source)), join(directory, 'module.mjs'), imports);
-  }
-
-  /** The path of a generated module that the next one imports, evaluated as it is. */
-  async function path(source: string, imports: Record<string, string> = {}): Promise<string> {
-    loads += 1;
-    const directory = join(tempDir, `load-${loads}`);
-    await mkdir(directory, { recursive: true });
-    const target = join(directory, 'module.mjs');
-    await evaluateGeneratedModule(await readTextFile(web(source)), target, imports);
-    return target;
-  }
-
-  beforeAll(async () => {
+  beforeAll(() => {
     console.log = (...args: unknown[]) => void logged.push(args.map(String).join(' '));
-    tempDir = await createTempDir();
-    projectPath = join(tempDir, PROJECT);
-    const result = await runCli(
-      [PROJECT, '--blueprint', 'cloudflare-payload-nextjs', '--no-git', '--no-install', '--pm', 'bun'],
-      tempDir,
-    );
-    expect(result.exitCode, result.stderr).toBe(0);
-    await symlink(REPO_NODE_MODULES, join(projectPath, 'node_modules'));
   });
 
-  afterAll(async () => {
+  afterAll(() => {
     console.log = originalLog;
-    await cleanupTempDir(tempDir);
   });
 
   beforeEach(() => {

@@ -1,24 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { mkdir, symlink } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import {
-  cleanupTempDir,
-  createTempDir,
-  elementsOf,
-  evaluateGeneratedModule,
-  REACT_ELEMENT_STUB,
-  readTextFile,
-  renderElementTree,
-  runCli,
-} from './helpers';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { generatedModules } from './generated-modules';
+import { elementsOf, evaluateGeneratedModule, REACT_ELEMENT_STUB, readTextFile, renderElementTree } from './helpers';
 import { expectDeletesToKeepAUser } from './payload-users';
 import { setIntegrationTimeout } from './timeout';
 
 setIntegrationTimeout();
-
-const REPO_NODE_MODULES = resolve(import.meta.dir, '../../../../node_modules');
-const PROJECT = 'payload-tanstack-logic';
 
 interface FakePayload {
   auth: (args: { headers: Headers }) => Promise<{ user: { id: number } | null }>;
@@ -48,58 +37,13 @@ export const createServerFn = () => {
 export const getCookie = (name) => globalThis.__request.cookies[name];
 export const getRequest = () => ({ headers: new Headers() });`,
   'payload-client': 'export const getPayloadClient = async () => globalThis.__request.payload;',
-  payload: `
-export class APIError extends Error {
-  constructor(message, status) {
-    super(message);
-    this.status = status;
-  }
-}`,
 };
 
 describe('cloudflare-payload-tanstack-start generated logic', () => {
-  let tempDir: string;
-  let projectPath: string;
-  let loads = 0;
-  const web = (path: string) => join(projectPath, 'apps/web', path);
-
-  /** A stand-in module, written once. */
-  async function stub(name: string): Promise<string> {
-    const path = join(tempDir, 'stubs', `${name}.mjs`);
-    if (!(await Bun.file(path).exists())) await Bun.write(path, STUBS[name] as string);
-    return path;
-  }
-
-  /**
-   * The generated module, written to a directory of its own so that every load is fresh. `imports` maps the specifiers
-   * it imports to stand-ins or to other evaluated modules (their path, from `path`).
-   */
-  async function path(source: string, imports: Record<string, string> = {}): Promise<string> {
-    loads += 1;
-    const directory = join(tempDir, `load-${loads}`);
-    await mkdir(directory, { recursive: true });
-    const target = join(directory, 'module.mjs');
-    await evaluateGeneratedModule(await readTextFile(web(source)), target, imports);
-    return target;
-  }
-
-  async function load<T>(source: string, imports: Record<string, string> = {}): Promise<T> {
-    return import(await path(source, imports));
-  }
-
-  beforeAll(async () => {
-    tempDir = await createTempDir();
-    projectPath = join(tempDir, PROJECT);
-    const result = await runCli(
-      [PROJECT, '--blueprint', 'cloudflare-payload-tanstack-start', '--no-git', '--no-install', '--pm', 'bun'],
-      tempDir,
-    );
-    expect(result.exitCode, result.stderr).toBe(0);
-    await symlink(REPO_NODE_MODULES, join(projectPath, 'node_modules'));
-  });
-
-  afterAll(async () => {
-    await cleanupTempDir(tempDir);
+  const { load, path, stub, tempDir, web } = generatedModules({
+    blueprint: 'cloudflare-payload-tanstack-start',
+    project: 'payload-tanstack-logic',
+    stubs: STUBS,
   });
 
   describe('what a visitor reads', () => {
@@ -195,12 +139,12 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
     let pageView: (props: { draft: boolean; page: { title: string; layout: Layout } }) => unknown;
 
     beforeAll(async () => {
-      const reactStub = join(tempDir, 'stubs', 'react-elements.mjs');
+      const reactStub = join(tempDir(), 'stubs', 'react-elements.mjs');
       await Bun.write(reactStub, REACT_ELEMENT_STUB);
       // RenderBlocks and LivePreviewListener render nothing here: the hero block, which holds the h1, is not under test.
-      const components = join(tempDir, 'stubs', 'page-components.mjs');
+      const components = join(tempDir(), 'stubs', 'page-components.mjs');
       await Bun.write(components, 'export const RenderBlocks = () => null; export const LivePreviewListener = () => null;');
-      const directory = join(tempDir, 'page-view');
+      const directory = join(tempDir(), 'page-view');
       await mkdir(directory, { recursive: true });
       ({ PageView: pageView } = await evaluateGeneratedModule<{ PageView: typeof pageView }>(
         await readTextFile(web('src/components/page-view.tsx')),
@@ -231,9 +175,9 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
   describe('the layout of the public site', () => {
     test('keeps the header and the footer for a while, so a navigation inside the site does not read them again', async () => {
       // The components, the server function and the stylesheet URLs of the layout: the test reads its route options only.
-      const empty = join(tempDir, 'stubs', 'layout-imports.mjs');
+      const empty = join(tempDir(), 'stubs', 'layout-imports.mjs');
       await Bun.write(empty, 'export const DraftBanner = null, Footer = null, Header = null, NotFound = null, getLayout = null; export default "";');
-      const reactStub = join(tempDir, 'stubs', 'react.mjs');
+      const reactStub = join(tempDir(), 'stubs', 'react.mjs');
       await Bun.write(reactStub, REACT_ELEMENT_STUB);
       const stubs = Object.fromEntries(
         [
@@ -246,9 +190,9 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
           '../styles/rich-text.css?url',
         ].map((specifier) => [specifier, empty]),
       );
-      const routerStub = join(tempDir, 'stubs', 'router.mjs');
+      const routerStub = join(tempDir(), 'stubs', 'router.mjs');
       await Bun.write(routerStub, 'export const createFileRoute = () => (options) => ({ options }); export const Outlet = () => null;');
-      const directory = join(tempDir, 'layout');
+      const directory = join(tempDir(), 'layout');
       await mkdir(directory, { recursive: true });
       const { Route } = await evaluateGeneratedModule<{ Route: { options: { preloadStaleTime?: number; staleTime?: number } } }>(
         await readTextFile(web('src/routes/_frontend.tsx')),
