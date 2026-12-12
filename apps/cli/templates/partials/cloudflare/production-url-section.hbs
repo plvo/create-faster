@@ -1,11 +1,11 @@
-{{!-- publicUse: what reads `NEXT_PUBLIC_APP_URL` (a phrase that follows "which Next.js freezes into the build and"), empty when nothing does. `pointer`: renders the one-line deploy step that points to the section instead of the section --}}
+{{!-- publicUse: what reads `NEXT_PUBLIC_APP_URL` (a phrase that follows "which Next.js freezes into the build and"), empty when nothing does. `urlSecret`: the name of a secret of the Worker that holds the URL instead (publicUse then follows "a secret a deploy fails without, which"). `pointer`: renders the one-line deploy step that points to the section instead of the section --}}
 {{#if pointer}}
 - Learn the production URL and give it to the build, as the **Production URL** notes say.
 {{else}}
 
 ### Production URL
 
-A Worker's public URL is read by {{#if (hasLibrary "better-auth")}}`BETTER_AUTH_URL`, a secret a deploy fails without{{/if}}{{#if (and (hasLibrary "better-auth") publicUse)}} and by {{/if}}{{#if publicUse}}`NEXT_PUBLIC_APP_URL`, which Next.js freezes into the build and {{publicUse}}{{/if}}, yet `wrangler deploy` is the first command that prints it. Learn it before the first build and deploy, from the Cloudflare account:
+A Worker's public URL is read by {{#if (hasLibrary "better-auth")}}`BETTER_AUTH_URL`, a secret a deploy fails without{{/if}}{{#if (and (hasLibrary "better-auth") publicUse)}} and by {{/if}}{{#if publicUse}}{{#if urlSecret}}`{{urlSecret}}`, a secret a deploy fails without, which {{publicUse}}{{else}}`NEXT_PUBLIC_APP_URL`, which Next.js freezes into the build and {{publicUse}}{{/if}}{{/if}}, yet `wrangler deploy` is the first command that prints it. Learn it before the first build and deploy, from the Cloudflare account:
 
 1. Find the account id (the `Account ID` column; with several accounts, take the one you deploy to):
 
@@ -36,6 +36,6 @@ The URL of a Worker is then `https://<worker name>.<subdomain>.workers.dev`, its
 A Worker served from a custom domain or a route uses that URL instead.
 {{#if publicUse}}
 
-Build with it: `export NEXT_PUBLIC_APP_URL=<the URL>` in the shell of the build, before the build command, so `.env` needs no production value.{{#if (hasLibrary "better-auth")}} `BETTER_AUTH_URL` is the same URL, set with the other secrets.{{/if}}
+{{#if urlSecret}}Set it as `{{urlSecret}}` with the other secrets: the first deploy below does, from a shell variable, so `.env` needs no production value.{{else}}Build with it: `export NEXT_PUBLIC_APP_URL=<the URL>` in the shell of the build, before the build command, so `.env` needs no production value.{{/if}}{{#if (hasLibrary "better-auth")}} `BETTER_AUTH_URL` is the same URL, set with the other secrets.{{/if}}
 {{/if}}
 {{/if}}

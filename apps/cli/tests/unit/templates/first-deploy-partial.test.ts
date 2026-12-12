@@ -28,6 +28,15 @@ const PLAIN_NEXTJS: TemplateContext = {
   pm: 'bun',
 };
 
+const PAYLOAD_TANSTACK_START: TemplateContext = {
+  ...PAYLOAD,
+  apps: [
+    { appName: 'web', stackName: 'tanstack-start', libraries: [] },
+    { appName: 'cron', stackName: 'hono', libraries: [] },
+  ],
+  blueprint: 'cloudflare-payload-tanstack-start',
+};
+
 const render = (ctx: TemplateContext) => renderTemplate('{{> cloudflare/first-deploy}}', ctx);
 
 describe('cloudflare/first-deploy: the secrets step follows the secrets of the apps', () => {
@@ -69,5 +78,28 @@ describe('cloudflare/first-deploy: the secrets step follows the secrets of the a
 
     expect(doc).not.toContain('a value in the shell');
     expect(doc).not.toContain('```bash\n   ```');
+  });
+});
+
+describe('cloudflare/first-deploy: the variable that holds the production URL', () => {
+  beforeAll(() => {
+    setupTemplateEngine();
+  });
+
+  test('is NEXT_PUBLIC_APP_URL, frozen into the build, unless the partial is given another', () => {
+    const doc = render(PAYLOAD);
+
+    expect(doc).toContain('export NEXT_PUBLIC_APP_URL=https://demo-web.<subdomain>.workers.dev');
+    expect(doc).toContain('curl -fsS -o /dev/null "$NEXT_PUBLIC_APP_URL/"');
+  });
+
+  test('is the one given, which the secrets file of the Worker takes as its origin secret', () => {
+    const doc = renderTemplate('{{> cloudflare/first-deploy urlVariable="APP_URL"}}', PAYLOAD_TANSTACK_START);
+
+    expect(doc).toContain('export APP_URL=https://demo-web.<subdomain>.workers.dev');
+    expect(doc).toContain('APP_URL=%s');
+    expect(doc).toContain('"$APP_URL"');
+    expect(doc).toContain('curl -fsS -o /dev/null "$APP_URL/"');
+    expect(doc).not.toContain('NEXT_PUBLIC_APP_URL');
   });
 });

@@ -1,0 +1,71 @@
+const payload = await getPayloadClient();
+const cover = await ensureMedia(payload);
+
+await ensureSiteSettings(payload, '{{projectName}}');
+
+await ensurePage(payload, 'home', {
+  title: 'Home',
+  layout: [
+    {
+      blockType: 'hero',
+      ctaHref: '/posts',
+      ctaLabel: 'Read the posts',
+      heading: 'A site you edit from an admin',
+      image: cover.id,
+      subheading: 'Pages and posts live in Payload, on Cloudflare D1 and R2, and reach the site as soon as you publish.',
+    },
+    {
+      blockType: 'richText',
+      content: richText(
+        heading('Edit this page'),
+        paragraph('Sign in at /admin, open Pages and change this text. The site shows it without a deploy.'),
+      ),
+    },
+    {
+      blockType: 'callToAction',
+      heading: 'Write a post',
+      href: '/admin/collections/posts/create',
+      label: 'Open the admin',
+      text: 'Posts have a cover image, an excerpt and a publication date.',
+    },
+  ],
+});
+
+await ensurePage(payload, 'about', {
+  title: 'About',
+  layout: [
+    {
+      blockType: 'richText',
+      content: richText(
+        heading('About this site'),
+        paragraph('This is a sample page built from blocks: a hero, rich text, media and a call to action.'),
+      ),
+    },
+    { blockType: 'mediaBlock', caption: 'A sample image from the media library', media: cover.id },
+  ],
+});
+
+await ensurePost(payload, 'hello-world', {
+  title: 'Hello, world',
+  content: richText(
+    paragraph('This is the first post. It is a sample: edit or delete it from the admin.'),
+    heading('Drafts and preview'),
+    paragraph('A post stays a draft until you publish it, and the preview shows the draft on the real site.'),
+  ),
+  cover: cover.id,
+  excerpt: 'The first post of the site.',
+  publishedAt: new Date('2026-01-01T09:00:00.000Z').toISOString(),
+});
+
+await ensurePost(payload, 'media-without-sharp', {
+  title: 'Media without sharp',
+  content: richText(
+    paragraph('Workers cannot run sharp, so an image is stored and served as it was uploaded.'),
+    paragraph('Upload it at the size it is shown, and set where it is framed with the focal point fields.'),
+  ),
+  cover: cover.id,
+  excerpt: 'What changes for images on Workers.',
+  publishedAt: new Date('2026-01-02T09:00:00.000Z').toISOString(),
+});
+
+console.log('The sample site settings, image, pages and posts are in place.');

@@ -1,11 +1,20 @@
+{{!-- Hash parameter: urlVariable, the shell variable that holds the production URL (NEXT_PUBLIC_APP_URL when omitted); an app that reads the URL at run time takes it with its secrets and builds without it. --}}
 {{!-- The first deploy of a turborepo of Workers, as numbered steps: the production URL for the build, the secrets, and each app built and deployed. The first deploy of a Worker takes its secrets from a file, because the Worker does not exist yet and `wrangler secret put` cannot run. --}}
 {{#orderedSteps}}
 {{#step}}
+{{#if urlVariable}}
+Give the deploy the production URL, as a shell variable: the secrets file of the Worker below takes it, and `.env` keeps the local one:
+
+   ```bash
+   export {{urlVariable}}=https://{{> cloudflare/worker-name appName=(deployAppDir)}}.<subdomain>.workers.dev
+   ```
+{{else}}
 Give the build the production URL, as a shell variable (it wins over `.env`). Next.js freezes `NEXT_PUBLIC_APP_URL` into the bundle:
 
    ```bash
    export NEXT_PUBLIC_APP_URL=https://{{> cloudflare/worker-name appName=(deployAppDir)}}.<subdomain>.workers.dev
    ```
+{{/if}}
 {{/step}}
 {{#if (deploySecrets)}}
 {{#step}}
@@ -37,7 +46,7 @@ Deploy the `{{appName}}` Worker{{#if (appSecrets)}} with its secrets in a file (
 
    ```bash
 {{#if (appSecrets)}}
-   printf '{{#each (appSecretDetails)}}{{name}}=%s\n{{/each}}'{{#each (appSecretDetails)}} "${{#if origin}}NEXT_PUBLIC_APP_URL{{else}}{{name}}{{/if}}"{{/each}} > {{#if (isMono)}}apps/{{appName}}/{{/if}}.prod.env
+   printf '{{#each (appSecretDetails)}}{{name}}=%s\n{{/each}}'{{#each (appSecretDetails)}} "${{#if origin}}{{#if ../../urlVariable}}{{../../urlVariable}}{{else}}NEXT_PUBLIC_APP_URL{{/if}}{{else}}{{name}}{{/if}}"{{/each}} > {{#if (isMono)}}apps/{{appName}}/{{/if}}.prod.env
 {{/if}}
 {{#if (eq stackName "nextjs")}}
    {{#inDirectory "apps" appName}}{{runScript "build:cf"}}{{/inDirectory}}
@@ -57,7 +66,7 @@ Deploy the `{{appName}}` Worker{{#if (appSecrets)}} with its secrets in a file (
 Check the site, with a retry: routes answer 404 for about a minute after `wrangler deploy`.
 
    ```bash
-   for i in $(seq 1 12); do curl -fsS -o /dev/null "$NEXT_PUBLIC_APP_URL/" && break; sleep 10; done
+   for i in $(seq 1 12); do curl -fsS -o /dev/null "${{#if urlVariable}}{{urlVariable}}{{else}}NEXT_PUBLIC_APP_URL{{/if}}/" && break; sleep 10; done
    ```
 {{/step}}
 {{/orderedSteps}}

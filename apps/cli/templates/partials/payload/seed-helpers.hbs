@@ -1,0 +1,17 @@
+const text = (value: string) => ({ detail: 0, format: 0, mode: 'normal' as const, style: '', text: value, type: 'text' as const, version: 1 });
+const block = (type: 'heading' | 'paragraph', value: string, extra: Record<string, unknown> = {}) => ({
+  children: [text(value)],
+  direction: 'ltr' as const,
+  format: '' as const,
+  indent: 0,
+  type,
+  version: 1,
+  ...extra,
+});
+const richText = (...children: ReturnType<typeof block>[]): DefaultTypedEditorState => ({
+  root: { children, direction: 'ltr', format: '', indent: 0, type: 'root', version: 1 },
+}) as DefaultTypedEditorState;
+const heading = (value: string) => block('heading', value, { tag: 'h2' });
+const paragraph = (value: string) => block('paragraph', value, { textFormat: 0, textStyle: '' });
+
+const SAMPLE_IMAGE = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><rect width="1200" height="630" fill="url(#g)"/><circle cx="900" cy="315" r="180" fill="#ffffff" fill-opacity="0.15"/></svg>`;
