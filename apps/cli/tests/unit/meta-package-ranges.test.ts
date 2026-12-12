@@ -52,7 +52,7 @@ function pinnedByChoice(): Map<string, string[]> {
     pinned.set(`libraries.${name}`, library.pinnedPackages ?? []);
   }
   for (const [name, blueprint] of Object.entries(META.blueprints)) {
-    pinned.set(`blueprints.${name}`, (blueprint as MetaBlueprint).pinnedPackages ?? []);
+    pinned.set(`blueprints.${name}`, (blueprint as MetaBlueprint).exactPackages ?? []);
   }
   return pinned;
 }

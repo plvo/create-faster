@@ -2324,7 +2324,7 @@ export const META: Meta = {
         },
       },
       // Fixed at the versions of the Payload beta, over the ranges the stack, the libraries and the deployment declare.
-      pinnedPackages: [
+      exactPackages: [
         'react',
         'react-dom',
         '@tanstack/react-router',

@@ -25,14 +25,14 @@ interface FakePayload {
   findGlobal: (args: unknown) => Promise<Record<string, unknown>>;
 }
 
-interface Request {
+interface RequestState {
   cookies: Record<string, string>;
   payload: FakePayload;
 }
 
 declare global {
   // biome-ignore lint/style/noVar: globalThis properties are declared with var
-  var __request: Request;
+  var __request: RequestState;
 }
 
 const STUBS: Record<string, string> = {
@@ -203,7 +203,7 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
       await Bun.write(components, 'export const RenderBlocks = () => null; export const LivePreviewListener = () => null;');
       const directory = join(tempDir, 'page-view');
       await mkdir(directory, { recursive: true });
-      ({ PageView: pageView } = await evaluateGeneratedModule(
+      ({ PageView: pageView } = await evaluateGeneratedModule<{ PageView: typeof pageView }>(
         await readTextFile(web('src/components/page-view.tsx')),
         join(directory, 'module.mjs'),
         { '@/components/live-preview-listener': components, '@/components/render-blocks': components, react: reactStub },
@@ -406,7 +406,7 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
 
     beforeAll(async () => {
       const paths = await path('src/lib/paths.ts');
-      ({ previewUrl } = await load('src/lib/preview-url.ts', {
+      ({ previewUrl } = await load<{ previewUrl: typeof previewUrl }>('src/lib/preview-url.ts', {
         '@/lib/paths': paths,
         'cloudflare:workers': await stub('cloudflare-workers'),
       }));
@@ -440,7 +440,7 @@ describe('cloudflare-payload-tanstack-start generated logic', () => {
     let adminCredentials: (env: Record<string, string | undefined>, envFile: string) => Credentials;
 
     beforeAll(async () => {
-      ({ adminCredentials } = await load('scripts/admin-credentials.ts'));
+      ({ adminCredentials } = await load<{ adminCredentials: typeof adminCredentials }>('scripts/admin-credentials.ts'));
     });
 
     const credentials = { ADMIN_EMAIL: 'a@example.com', ADMIN_PASSWORD: 'a'.repeat(12) };
