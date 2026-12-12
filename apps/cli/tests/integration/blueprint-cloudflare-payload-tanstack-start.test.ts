@@ -312,6 +312,13 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
       expect(notFound).not.toContain('bg-card');
     });
 
+    test('sets a quote apart by its indent and its muted italic, with no side stripe', async () => {
+      const css = await readTextFile(web('src/styles/rich-text.css'));
+      const quote = css.slice(css.indexOf('[data-rich-text] blockquote'));
+      expect(quote.slice(0, quote.indexOf('}'))).toContain('font-style: italic');
+      expect(css).not.toMatch(/border-(left|right)/);
+    });
+
     test('keeps Payload and its config out of the modules the browser loads', async () => {
       const sources = await Promise.all(
         ['src/lib/payload.ts', 'src/lib/content.functions.ts'].map((file) => readTextFile(web(file))),
