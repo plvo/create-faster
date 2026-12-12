@@ -254,8 +254,8 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
 
     test('are committed with their snapshots, so migrate:create writes a delta', () => {
       const sources = migrations.filter((file) => file.endsWith('.ts') && file !== 'index.ts');
-      expect(sources).toHaveLength(1);
-      expect(migrations).toContain((sources[0] ?? '').replace(/\.ts$/, '.json'));
+      expect(sources).toHaveLength(2);
+      for (const source of sources) expect(migrations).toContain(source.replace(/\.ts$/, '.json'));
     });
 
     test('store array rows as the pinned beta does, with the _uuid column: the migration of the template of Payload predates it and sign-in fails with a 500', async () => {
