@@ -88,6 +88,7 @@ describe('Cloudflare static deployment platform', () => {
       expect(content).toContain('.wrangler/');
       expect(content).toContain('cloudflare-env.d.ts');
       expect(content).not.toContain('.open-next/');
+      expect(content).not.toContain('.prod.env');
     });
   });
 
