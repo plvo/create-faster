@@ -9,7 +9,7 @@ export function isWhenItem(v: unknown): v is WhenItem {
   return !!v && typeof v === 'object' && TAG in v;
 }
 
-export function $when<T>(match: WhenMatch, value: T, otherwise?: T): WhenItem<T> {
+export function $when<T>(match: WhenMatch, value: T, otherwise?: T | WhenItem<T>): WhenItem<T> {
   return { [TAG]: true, match, value, otherwise };
 }
 
