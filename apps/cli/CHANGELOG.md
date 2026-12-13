@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.6.11](https://github.com/plvo/create-faster/compare/create-faster-v1.6.10...create-faster-v1.6.11) (2026-12-13)
+
+
+### Features
+
+* **blueprint:** cloudflare-payload-nextjs ([#437](https://github.com/plvo/create-faster/issues/437)) ([1646b39](https://github.com/plvo/create-faster/commit/1646b39b4e85fcca210685a4254eabadc0a08bbb))
+* **blueprint:** cloudflare-payload-tanstack-start ([#488](https://github.com/plvo/create-faster/issues/488)) ([7985b0e](https://github.com/plvo/create-faster/commit/7985b0ecc9d9ac2ad11797fde74a3a9a00535beb))
+* **meta:** move to TypeScript 7 and Node 26 ([#490](https://github.com/plvo/create-faster/issues/490)) ([640b4cc](https://github.com/plvo/create-faster/commit/640b4cced3b349524f6294466a89117a57ffb304))
+
+
+### Bug Fixes
+
+* **cli:** raise handlebars to 4.7.10 for three injection advisories ([#496](https://github.com/plvo/create-faster/issues/496)) ([a146fc4](https://github.com/plvo/create-faster/commit/a146fc4fddc4d2c9a0e6a1be51b7f8025bebebcb))
+
 ## [1.6.10](https://github.com/plvo/create-faster/compare/create-faster-v1.6.9...create-faster-v1.6.10) (2026-11-02)
 
 
