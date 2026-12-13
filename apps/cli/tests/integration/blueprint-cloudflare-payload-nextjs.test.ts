@@ -11,6 +11,8 @@ import {
   readTextFile,
   runCli,
 } from './helpers';
+import { migrationFiles } from './payload-migrations';
+import { describeNotesOnTheTrigger } from './payload-users';
 import { setIntegrationTimeout } from './timeout';
 
 setIntegrationTimeout();
@@ -262,8 +264,8 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
 
   describe('migrations', () => {
     test('create the revalidations table of the OpenNext D1 tag cache with the columns it reads', async () => {
-      const migrations = (await filesUnder(web('src/migrations'))).filter((file) => file.endsWith('.ts') && !file.endsWith('index.ts'));
-      const sources = await Promise.all(migrations.map((file) => readTextFile(file)));
+      const migrations = await migrationFiles(web('src/migrations'));
+      const sources = await Promise.all(migrations.map((file) => readTextFile(web(`src/migrations/${file}`))));
       const revalidations = sources.find((source) => source.includes('revalidations'));
       expect(revalidations, 'a migration that creates revalidations').toBeDefined();
       const table = (revalidations as string).match(/CREATE TABLE(?: IF NOT EXISTS)? `?revalidations`?\s*\(([^;]*?)\)\s*;?\s*`/s);
@@ -281,10 +283,12 @@ describe(`Blueprint generation - ${BLUEPRINT}`, () => {
 
     test('are committed with their snapshots, so migrate:create writes a delta', async () => {
       const files = (await filesUnder(web('src/migrations'))).map((file) => file.slice(web('src/migrations').length + 1));
-      const migrations = files.filter((file) => file.endsWith('.ts') && file !== 'index.ts');
+      const migrations = await migrationFiles(web('src/migrations'));
       expect(migrations.length).toBeGreaterThanOrEqual(2);
       for (const migration of migrations) expect(files, migration).toContain(migration.replace(/\.ts$/, '.json'));
     });
+
+    describeNotesOnTheTrigger((file) => join(projectPath, file));
   });
 
   describe('the README', () => {

@@ -253,6 +253,7 @@ describe('META.blueprints names', () => {
     expect(Object.keys(META.blueprints).sort()).toEqual([
       'cloudflare-fullstack-nextjs',
       'cloudflare-payload-nextjs',
+      'cloudflare-payload-tanstack-start',
       'cloudflare-static-site-nextjs',
       'dapp-privy-nextjs',
       'dapp-rainbowkit-nextjs',

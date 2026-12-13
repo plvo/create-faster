@@ -1,0 +1,16 @@
+import { NotFound } from '@/components/not-found';
+import { payloadParseSearch, payloadStringifySearch } from '@payloadcms/tanstack-start/shared';
+import { createRouter } from '@tanstack/react-router';
+import { routeTree } from './routeTree.gen';
+
+export const getRouter = () =>
+  createRouter({
+    // Payload encodes the filters of the admin lists in the search string with its own parser.
+    parseSearch: payloadParseSearch,
+    stringifySearch: payloadStringifySearch,
+    routeTree,
+    context: {},
+    defaultNotFoundComponent: NotFound,
+    defaultPreloadStaleTime: 0,
+    scrollRestoration: true,
+  });

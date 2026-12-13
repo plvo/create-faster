@@ -1,0 +1,16 @@
+import { APIError, type CollectionBeforeOperationHook } from 'payload';
+
+// An empty users collection lets the next visitor create the first user, so no delete may leave the site without one.
+// Payload runs this hook before it checks the access to the delete: the count therefore runs with the rights of the
+// caller (a request of the API leaves `overrideAccess` out, which the Local API of Payload 3 reads as true), so that a
+// visitor is refused, and a `where` on a hidden field is refused, as the delete itself refuses them. The check runs on
+// the whole set a bulk delete matches: the beforeDelete hooks of a bulk delete run at the same time, and each one would
+// still count the users the others delete. The database keeps the last user too (migration `keep_a_user`).
+export const keepAUser: CollectionBeforeOperationHook = async ({ args, operation, overrideAccess, req }) => {
+  if (operation !== 'delete') return;
+  const where = 'id' in args ? { id: { equals: args.id } } : args.where;
+  if (!where) return;
+  const asCaller = { collection: 'users', overrideAccess: overrideAccess === true, req } as const;
+  const [matched, all] = await Promise.all([req.payload.count({ ...asCaller, where }), req.payload.count(asCaller)]);
+  if (all.totalDocs - matched.totalDocs < 1) throw new APIError('The last user cannot be deleted', 403);
+};

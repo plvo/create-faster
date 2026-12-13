@@ -64,6 +64,8 @@ function registerHelpers(): void {
   Handlebars.registerHelper('and', (...args: unknown[]) => args.slice(0, -1).every(isPresent));
   Handlebars.registerHelper('or', (...args: unknown[]) => args.slice(0, -1).some(isPresent));
 
+  Handlebars.registerHelper('orElse', (value: unknown, fallback: unknown) => (isPresent(value) ? value : fallback));
+
   Handlebars.registerHelper('isMono', (options: Handlebars.HelperOptions) => {
     return (options.data.root as TemplateContext).repo === 'turborepo';
   });

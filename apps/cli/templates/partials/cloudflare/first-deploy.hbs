@@ -1,10 +1,16 @@
+{{!-- Hash parameter: urlVariable, the shell variable that holds the production URL (NEXT_PUBLIC_APP_URL when omitted); an app that reads the URL at run time takes it with its secrets and builds without it. --}}
 {{!-- The first deploy of a turborepo of Workers, as numbered steps: the production URL for the build, the secrets, and each app built and deployed. The first deploy of a Worker takes its secrets from a file, because the Worker does not exist yet and `wrangler secret put` cannot run. --}}
 {{#orderedSteps}}
+{{#with (orElse urlVariable "NEXT_PUBLIC_APP_URL") as |productionUrl|}}
 {{#step}}
-Give the build the production URL, as a shell variable (it wins over `.env`). Next.js freezes `NEXT_PUBLIC_APP_URL` into the bundle:
+{{#if ../urlVariable}}
+Give the deploy the production URL, as a shell variable: the secrets file of the Worker below takes it, and `.env` keeps the local one:
+{{else}}
+Give the build the production URL, as a shell variable (it wins over `.env`). Next.js freezes `{{productionUrl}}` into the bundle:
+{{/if}}
 
    ```bash
-   export NEXT_PUBLIC_APP_URL=https://{{> cloudflare/worker-name appName=(deployAppDir)}}.<subdomain>.workers.dev
+   export {{productionUrl}}=https://{{> cloudflare/worker-name appName=(deployAppDir) projectName=@root.projectName}}.<subdomain>.workers.dev
    ```
 {{/step}}
 {{#if (deploySecrets)}}
@@ -27,7 +33,7 @@ Give each secret a value in the shell, and keep each value (a password manager):
 {{/each}}
 {{/step}}
 {{/if}}
-{{#each apps}}
+{{#each @root.apps}}
 {{#step}}
 {{#if (eq stackName "nextjs")}}
 Build the `{{appName}}` Worker{{#if (appSecrets)}}, write its secrets to a file (gitignored){{/if}}, deploy it{{#if (appSecrets)}} with the file{{/if}}{{#if (appSecrets)}} and delete the file: the Worker holds the secrets now{{/if}}.
@@ -37,7 +43,7 @@ Deploy the `{{appName}}` Worker{{#if (appSecrets)}} with its secrets in a file (
 
    ```bash
 {{#if (appSecrets)}}
-   printf '{{#each (appSecretDetails)}}{{name}}=%s\n{{/each}}'{{#each (appSecretDetails)}} "${{#if origin}}NEXT_PUBLIC_APP_URL{{else}}{{name}}{{/if}}"{{/each}} > {{#if (isMono)}}apps/{{appName}}/{{/if}}.prod.env
+   printf '{{#each (appSecretDetails)}}{{name}}=%s\n{{/each}}'{{#each (appSecretDetails)}} "${{#if origin}}{{productionUrl}}{{else}}{{name}}{{/if}}"{{/each}} > {{#if (isMono)}}apps/{{appName}}/{{/if}}.prod.env
 {{/if}}
 {{#if (eq stackName "nextjs")}}
    {{#inDirectory "apps" appName}}{{runScript "build:cf"}}{{/inDirectory}}
@@ -57,9 +63,10 @@ Deploy the `{{appName}}` Worker{{#if (appSecrets)}} with its secrets in a file (
 Check the site, with a retry: routes answer 404 for about a minute after `wrangler deploy`.
 
    ```bash
-   for i in $(seq 1 12); do curl -fsS -o /dev/null "$NEXT_PUBLIC_APP_URL/" && break; sleep 10; done
+   for i in $(seq 1 12); do curl -fsS -o /dev/null "${{productionUrl}}/" && break; sleep 10; done
    ```
 {{/step}}
+{{/with}}
 {{/orderedSteps}}
 {{#if (hasAppScript "build:cf")}}
 

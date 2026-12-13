@@ -1,0 +1,67 @@
+// Adds the sample site settings, image, pages and posts that are missing, and deletes nothing: a second run changes nothing,
+// and an edit made in the admin stays. Run by `payload run`, which loads .env.
+// The Local API of Payload 4 applies the access rules unless told otherwise, and nobody is signed in here.
+import { getPayloadClient } from '@/lib/payload';
+import type { Media, Page, Post } from '@/payload-types';
+import type { DefaultTypedEditorState } from '@payloadcms/richtext-lexical';
+import type { Payload } from 'payload';
+
+{{> payload/seed-helpers}}
+
+async function ensureMedia(payload: Payload): Promise<Media> {
+  const filename = 'sample-cover.svg';
+  const existing = await payload.find({
+    collection: 'media',
+    limit: 1,
+    overrideAccess: true,
+    where: { filename: { equals: filename } },
+  });
+  if (existing.docs[0]) return existing.docs[0];
+  const data = Buffer.from(SAMPLE_IMAGE);
+  return payload.create({
+    collection: 'media',
+    data: { alt: 'A blue gradient with a pale circle' },
+    file: { data, mimetype: 'image/svg+xml', name: filename, size: data.length },
+    overrideAccess: true,
+  });
+}
+
+async function ensureSiteSettings(payload: Payload, siteName: string) {
+  const current = await payload.findGlobal({ slug: 'site-settings', overrideAccess: true });
+  if (current.footerText || current.navigation?.length) return;
+  await payload.updateGlobal({
+    slug: 'site-settings',
+    data: {
+      footerText: `${siteName}, built with Payload on Cloudflare Workers.`,
+      navigation: [{ href: '/about', label: 'About' }],
+      siteName,
+    },
+    overrideAccess: true,
+  });
+}
+
+async function ensurePage(payload: Payload, slug: string, data: Omit<Page, 'createdAt' | 'id' | 'slug' | 'updatedAt'>) {
+  const existing = await payload.find({
+    collection: 'pages',
+    draft: true,
+    limit: 1,
+    overrideAccess: true,
+    where: { slug: { equals: slug } },
+  });
+  if (existing.docs[0]) return;
+  await payload.create({ collection: 'pages', data: { ...data, _status: 'published', slug }, overrideAccess: true });
+}
+
+async function ensurePost(payload: Payload, slug: string, data: Omit<Post, 'createdAt' | 'id' | 'slug' | 'updatedAt'>) {
+  const existing = await payload.find({
+    collection: 'posts',
+    draft: true,
+    limit: 1,
+    overrideAccess: true,
+    where: { slug: { equals: slug } },
+  });
+  if (existing.docs[0]) return;
+  await payload.create({ collection: 'posts', data: { ...data, _status: 'published', slug }, overrideAccess: true });
+}
+
+{{> payload/seed-content}}

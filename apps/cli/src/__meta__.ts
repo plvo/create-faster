@@ -5,6 +5,7 @@ import type {
   EnvVar,
   FirstRunStep,
   Meta,
+  MetaBlueprint,
   PackageJsonConfig,
   PostGenerateStep,
 } from '@/types/meta';
@@ -126,10 +127,36 @@ const PAYLOAD_PACKAGES = [
 ];
 // Payload prints Node deprecation warnings from its dependencies on every command. The option is added to those of the
 // environment, which `--import` of a preload or `--max-old-space-size` may already hold.
-// biome-ignore lint/suspicious/noTemplateCurlyInString: the shell expands ${NODE_OPTIONS:-} when the script runs
-const PAYLOAD_NODE_OPTIONS = 'NODE_OPTIONS="${NODE_OPTIONS:-} --no-deprecation"';
+const NO_DEPRECATION = '--no-deprecation';
+const nodeOptionsWith = (...flags: string[]) => `NODE_OPTIONS="\${NODE_OPTIONS:-} ${flags.join(' ')}"`;
+const PAYLOAD_NODE_OPTIONS = nodeOptionsWith(NO_DEPRECATION);
 const PAYLOAD_CLI = `${PAYLOAD_NODE_OPTIONS} payload`;
 const REMOTE_BINDINGS_RUNNER = '{{tsRunner}} scripts/remote.ts';
+// Payload 4 is in beta and every beta so far changed the SQL schema, a peer floor or the generated types, so the blueprint
+// pins one exact version for `payload` and every `@payloadcms/*` package. Bump it with the procedure of the generated docs.
+const PAYLOAD_BETA_VERSION = '4.0.0-beta.14';
+const PAYLOAD_BETA_PACKAGES = [
+  'payload',
+  '@payloadcms/tanstack-start',
+  '@payloadcms/ui',
+  '@payloadcms/db-d1-sqlite',
+  '@payloadcms/storage-r2',
+  '@payloadcms/richtext-lexical',
+  '@payloadcms/plugin-seo',
+  '@payloadcms/live-preview-react',
+];
+// The versions Payload tested its `with-cloudflare-d1-tanstack` template with, which the beta peers on.
+const PAYLOAD_BETA_REACT_VERSION = '19.3.1';
+const PAYLOAD_BETA_WRANGLER_VERSION = '~4.168.0';
+// `payload build` and `vite dev` bundle the admin and the Worker in one process: Node's default heap is too small for it.
+const withHeapOf = (megabytes: number) => nodeOptionsWith(NO_DEPRECATION, `--max-old-space-size=${megabytes}`);
+const PAYLOAD_BUILD_NODE_OPTIONS = withHeapOf(8000);
+const PAYLOAD_DEV_NODE_OPTIONS = withHeapOf(6144);
+// The Payload CLI aims `migrate` and `run` at the real D1 and R2 only when asked: a binding that wrangler.jsonc marks `remote` stays local otherwise.
+const PAYLOAD_REMOTE = 'PAYLOAD_CLOUDFLARE_REMOTE=true';
+// The Cloudflare Vite plugin keeps the local D1 and R2 in the `.wrangler` of the repository (the cron Worker reads it too), and the CLI looks in the app by default.
+const PAYLOAD_TANSTACK_CLI = `PAYLOAD_CLOUDFLARE_PERSIST_TO=../../.wrangler ${PAYLOAD_CLI}`;
+
 const ADD_MISSING_SAMPLE_CONTENT = {
   script: 'db:seed',
   description: 'Add the sample pages, posts and media that are missing; it deletes nothing',
@@ -148,6 +175,42 @@ const PAYLOAD_SCRIPTS = [
   ADD_MISSING_SAMPLE_CONTENT,
 ];
 const forwardedToWeb = (script: string) => `cd apps/web && {{packageManager}} run ${script}`;
+const PAYLOAD_FIRST_RUN = [
+  {
+    description: 'Create the tables of the local database from the committed migrations',
+    commands: [{ script: 'migrate' }],
+  },
+  {
+    description: 'Create the first admin from the email and password of `.env.admin`',
+    commands: [{ script: 'ensure-admin' }],
+  },
+];
+const ADD_SAMPLE_CONTENT = { description: 'Add the sample pages, posts and media', commands: [{ script: 'db:seed' }] };
+// Payload writes them (`generate:types`, `generate:importmap`, `migrate:create`) and the committed copy must match.
+const PAYLOAD_GENERATED_FILES = ['**/src/payload-types.ts', '**/importMap.js', '**/src/migrations/*'];
+// What both Payload blueprints tell about their scripts, their first run, the files Payload writes and their seed.
+const PAYLOAD_BLUEPRINT: Pick<MetaBlueprint, 'scriptDescriptions' | 'firstRun' | 'generatedFiles' | 'seed'> = {
+  scriptDescriptions: PAYLOAD_SCRIPTS,
+  firstRun: [...PAYLOAD_FIRST_RUN, ADD_SAMPLE_CONTENT],
+  generatedFiles: PAYLOAD_GENERATED_FILES,
+  seed: {
+    rows: ['pages', 'posts', 'media', 'site settings'],
+    deletes: 'never',
+    file: 'apps/web/scripts/seed.ts',
+  },
+};
+const forwardedToWebAll = (scripts: string[]) =>
+  Object.fromEntries(scripts.map((script) => [script, forwardedToWeb(script)]));
+const PAYLOAD_ROOT_SCRIPTS = [
+  'generate:types',
+  'generate:importmap',
+  'migrate',
+  'migrate:create',
+  'ensure-admin',
+  'ensure-admin:remote',
+  'db:seed',
+  'db:migrate:remote',
+];
 
 const LINT_CODE = { script: 'lint', description: 'Lint code' };
 const FORMAT_CODE = { script: 'format', description: 'Format code' };
@@ -305,6 +368,14 @@ const PREVIEW_SECRET: EnvVar = {
   monoScope: ['app'],
   secret: true,
   generateCommand: GENERATE_SECRET,
+};
+// The origin the site is served from: Payload allows cookie requests and CORS from it, and the sitemap, robots.txt and the preview links name it.
+const APP_URL: EnvVar = {
+  value: 'APP_URL={{appUrl}}',
+  origin: true,
+  stacks: ['tanstack-start'],
+  monoScope: ['app'],
+  secret: true,
 };
 const BACKUP_TRIGGER_TOKEN: EnvVar = {
   value: 'BACKUP_TRIGGER_TOKEN=',
@@ -2121,25 +2192,7 @@ export const META: Meta = {
       label: 'Payload CMS (Cloudflare)',
       hint: 'Payload CMS with a public site on Cloudflare Workers: D1, R2 media, drafts and preview, and a backup cron Worker',
       category: 'CMS',
-      scriptDescriptions: PAYLOAD_SCRIPTS,
-      firstRun: [
-        {
-          description: 'Create the tables of the local database from the committed migrations',
-          commands: [{ script: 'migrate' }],
-        },
-        {
-          description: 'Create the first admin from the email and password of `.env.admin`',
-          commands: [{ script: 'ensure-admin' }],
-        },
-        { description: 'Add the sample pages, posts and media', commands: [{ script: 'db:seed' }] },
-      ],
-      // Payload writes them (`generate:types`, `generate:importmap`, `migrate:create`) and the committed copy must match.
-      generatedFiles: ['**/src/payload-types.ts', '**/importMap.js', '**/src/migrations/*'],
-      seed: {
-        rows: ['pages', 'posts', 'media', 'site settings'],
-        deletes: 'never',
-        file: 'apps/web/scripts/seed.ts',
-      },
+      ...PAYLOAD_BLUEPRINT,
       agentArchitecture: [
         'Content-managed site on Cloudflare: a Next.js (OpenNext) web app that serves the Payload admin',
         'at `/admin`, its REST API at `/api` and the public site, plus a Hono cron Worker (Turborepo).',
@@ -2196,18 +2249,95 @@ export const META: Meta = {
           deployment: 'cloudflare',
         },
       },
-      rootPackageJson: {
-        scripts: {
-          'generate:types': forwardedToWeb('generate:types'),
-          'generate:importmap': forwardedToWeb('generate:importmap'),
-          migrate: forwardedToWeb('migrate'),
-          'migrate:create': forwardedToWeb('migrate:create'),
-          'ensure-admin': forwardedToWeb('ensure-admin'),
-          'ensure-admin:remote': forwardedToWeb('ensure-admin:remote'),
-          'db:seed': forwardedToWeb('db:seed'),
-          'db:migrate:remote': forwardedToWeb('db:migrate:remote'),
+      rootPackageJson: { scripts: forwardedToWebAll(PAYLOAD_ROOT_SCRIPTS) },
+      installScripts: { sharp: false, 'unrs-resolver': false },
+    },
+    'cloudflare-payload-tanstack-start': {
+      label: 'Payload CMS 4 beta (experimental), TanStack Start (Cloudflare)',
+      hint: 'Experimental, not ready for production: Payload 4 beta and a public site on TanStack Start, with D1 and R2 on Cloudflare Workers',
+      category: 'CMS',
+      ...PAYLOAD_BLUEPRINT,
+      agentArchitecture: [
+        'Content-managed site on Cloudflare, on Payload 4 BETA (experimental, not ready for production): a TanStack Start',
+        'web app that serves the Payload admin at `/admin`, its REST API at `/api` and the public site, plus a Hono cron',
+        'Worker (Turborepo). Payload owns the schema and its migrations on Cloudflare D1 (no ORM package) and stores media',
+        'in R2 (no `sharp`: nothing resizes images). Pages read D1 on each request: there is no HTML cache. The cron Worker',
+        'backs up every D1 table and the media index to R2 every day. One exact beta of `payload` and every `@payloadcms/*`',
+        'package is pinned, and moving to another one follows the bump procedure of `docs/agents/payload.md`.',
+        '',
+        'Per-aspect detail in `docs/agents/`:',
+        '- [Payload on Workers](docs/agents/payload.md)',
+        '- [Cloudflare deploy](docs/agents/cloudflare-deploy.md)',
+        '- [Media](docs/agents/media.md)',
+      ].join('\n'),
+      context: {
+        apps: [
+          {
+            appName: 'web',
+            stackName: 'tanstack-start',
+            libraries: ['shadcn'],
+            packageJson: {
+              dependencies: {
+                ...Object.fromEntries(PAYLOAD_BETA_PACKAGES.map((name) => [name, PAYLOAD_BETA_VERSION])),
+                '@tanstack/react-router': '1.170.44',
+                '@tanstack/react-start': '1.169.2',
+                graphql: '^16.8.1',
+                react: PAYLOAD_BETA_REACT_VERSION,
+                'react-dom': PAYLOAD_BETA_REACT_VERSION,
+              },
+              devDependencies: {
+                '@cloudflare/vite-plugin': '~1.70.2',
+                // Its later releases peer on a newer react-router than the one the beta was tested with.
+                '@tanstack/react-router-devtools': '1.167.2',
+                '@vitejs/plugin-rsc': '^0.5.38',
+                tsx: TSX_RUNNER,
+                wrangler: PAYLOAD_BETA_WRANGLER_VERSION,
+              },
+              scripts: {
+                build: `${PAYLOAD_BUILD_NODE_OPTIONS} payload build`,
+                dev: `${PAYLOAD_DEV_NODE_OPTIONS} vite dev --port {{port}}`,
+                deploy: `${PAYLOAD_BUILD_NODE_OPTIONS} payload build && wrangler deploy`,
+                payload: PAYLOAD_TANSTACK_CLI,
+                'generate:types': `${CLOUDFLARE_TYPEGEN} && ${PAYLOAD_TANSTACK_CLI} generate:types`,
+                'generate:importmap': `${PAYLOAD_TANSTACK_CLI} generate:importmap`,
+                migrate: `${PAYLOAD_TANSTACK_CLI} migrate`,
+                'migrate:create': `${PAYLOAD_TANSTACK_CLI} migrate:create`,
+                'ensure-admin': `${PAYLOAD_TANSTACK_CLI} run scripts/ensure-admin.ts`,
+                'db:seed': `${PAYLOAD_TANSTACK_CLI} run scripts/seed.ts`,
+                'db:migrate:remote': `${PAYLOAD_REMOTE} ${PAYLOAD_TANSTACK_CLI} migrate`,
+                'ensure-admin:remote': `${PAYLOAD_REMOTE} ${PAYLOAD_TANSTACK_CLI} run scripts/ensure-admin.ts`,
+              },
+            },
+            envs: [PAYLOAD_SECRET, PREVIEW_SECRET, APP_URL, ADMIN_EMAIL, ADMIN_PASSWORD],
+          },
+          {
+            appName: 'cron',
+            stackName: 'hono',
+            libraries: [],
+            // One wrangler for the repo: syncpack refuses two ranges of the same package.
+            packageJson: { devDependencies: { wrangler: PAYLOAD_BETA_WRANGLER_VERSION } },
+            envs: [BACKUP_TRIGGER_TOKEN],
+          },
+        ],
+        project: {
+          database: 'd1',
+          deployment: 'cloudflare',
         },
       },
+      // Fixed at the versions of the Payload beta, over the ranges the stack, the libraries and the deployment declare.
+      exactPackages: [
+        'react',
+        'react-dom',
+        '@tanstack/react-router',
+        '@tanstack/react-router-devtools',
+        '@tanstack/react-start',
+        'wrangler',
+      ],
+      pkgPackageJson: {
+        // The same React as the app: two copies in one install break hooks.
+        ui: { dependencies: { react: PAYLOAD_BETA_REACT_VERSION } },
+      },
+      rootPackageJson: { scripts: forwardedToWebAll(PAYLOAD_ROOT_SCRIPTS) },
       installScripts: { sharp: false, 'unrs-resolver': false },
     },
     'showcase-nextjs': {

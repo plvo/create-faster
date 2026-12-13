@@ -74,10 +74,14 @@ yarn-error.log*
 # Cloudflare
 .wrangler/
 cloudflare-env.d.ts
-{{#if (has "deployment" "cloudflare")}}{{#if (has "stack" "nextjs")}}
+{{#if (has "deployment" "cloudflare")}}
+{{#if (has "stack" "nextjs")}}
+
 .open-next/
+{{/if}}
 .prod.env
-{{/if}}{{/if}}
+{{/if}}
+
 {{/if}}
 
 # Misc

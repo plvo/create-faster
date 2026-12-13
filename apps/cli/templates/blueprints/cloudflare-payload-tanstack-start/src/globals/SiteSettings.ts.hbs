@@ -1,0 +1,29 @@
+import { authenticated } from '@/access';
+import type { GlobalConfig } from 'payload';
+
+export const SiteSettings: GlobalConfig = {
+  slug: 'site-settings',
+  access: {
+    read: () => true,
+    update: authenticated,
+  },
+  fields: [
+    // A function: a fixed default would be written into the column and the migration snapshots, which would then only fit a
+    // project of this name. The default still fills the form and the read of a global that was never saved.
+    { name: 'siteName', type: 'text', defaultValue: () => '{{projectName}}', required: true },
+    {
+      name: 'navigation',
+      type: 'array',
+      admin: { description: 'The links of the header.' },
+      fields: [
+        { name: 'label', type: 'text', required: true },
+        { name: 'href', type: 'text', required: true },
+      ],
+      maxRows: 8,
+    },
+    { name: 'footerText', type: 'textarea' },
+  ],
+  label: 'Site settings',
+  // Payload 4 versions every global unless told otherwise, and the settings have no drafts.
+  versions: false,
+};

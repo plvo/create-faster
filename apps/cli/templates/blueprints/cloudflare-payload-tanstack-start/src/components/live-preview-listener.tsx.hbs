@@ -1,0 +1,10 @@
+import { RefreshRouteOnSave } from '@payloadcms/live-preview-react';
+import { useRouter } from '@tanstack/react-router';
+
+// Loads the page again when the editor saves in the admin, so the preview follows what is typed. The admin and the preview
+// share an origin, which is the one the saved messages come from.
+export function LivePreviewListener() {
+  const router = useRouter();
+  const serverURL = typeof window === 'undefined' ? '' : window.location.origin;
+  return <RefreshRouteOnSave refresh={() => router.invalidate()} serverURL={serverURL} />;
+}

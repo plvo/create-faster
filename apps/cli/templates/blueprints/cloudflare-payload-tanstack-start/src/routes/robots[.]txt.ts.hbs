@@ -1,0 +1,26 @@
+import { appOrigin } from '@/lib/app-origin';
+import { createFileRoute } from '@tanstack/react-router';
+
+// The sites that are not the public one: a local run, and the workers.dev address of a Worker that has a custom domain.
+const NOT_PUBLIC_HOSTS = /^(localhost|127\.0\.0\.1|\[::1\])$|\.localhost$|\.workers\.dev$/;
+
+const hostnameOf = (hostHeader: string): string => new URL(`http://${hostHeader}`).hostname;
+
+const DISALLOW_EVERYTHING = 'User-agent: *\nDisallow: /\n';
+
+export const Route = createFileRoute('/robots.txt')({
+  server: {
+    handlers: {
+      GET: ({ request }) => {
+        const origin = appOrigin();
+        const requestHost = request.headers.get('host') ?? '';
+        const isPublicOrigin =
+          hostnameOf(requestHost || 'localhost') === new URL(origin).hostname && !NOT_PUBLIC_HOSTS.test(new URL(origin).hostname);
+        const body = isPublicOrigin
+          ? `User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /api/\n\nSitemap: ${origin}/sitemap.xml\n`
+          : DISALLOW_EVERYTHING;
+        return new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      },
+    },
+  },
+});

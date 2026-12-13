@@ -21,7 +21,7 @@ It starts from the shape of Payload's own Cloudflare template (`with-cloudflare-
 - Database: [→ Cloudflare D1](/docs/database/d1), **without an ORM**. Payload owns the schema and its migrations, so there is no `packages/db`, no Drizzle file and no `db:generate` script.
 - Deployment: [→ Cloudflare](/docs/deployment/cloudflare)
 
-Payload 3.x supports Next.js only, which is why there is no TanStack Start variant. `payload` and every `@payloadcms/*` package are pinned to one exact version, 3.96.0, declared once in META (`PAYLOAD_VERSION`): Payload publishes them together and each adapter checks the version of the core. 3.93.0 is the lowest version the project runs on, because it is the first with the `auth.passwordHashIterations` option (see [Password hashing on Workers](#password-hashing-on-workers)).
+Payload 3.x supports Next.js only; the TanStack Start counterpart runs on the Payload 4 beta: [Payload CMS 4 beta, TanStack Start (Cloudflare)](/docs/blueprints/cms/cloudflare-payload-tanstack-start). `payload` and every `@payloadcms/*` package are pinned to one exact version, 3.96.0, declared once in META (`PAYLOAD_VERSION`): Payload publishes them together and each adapter checks the version of the core. 3.93.0 is the lowest version the project runs on, because it is the first with the `auth.passwordHashIterations` option (see [Password hashing on Workers](#password-hashing-on-workers)).
 
 ## Architecture
 
@@ -83,7 +83,7 @@ docs/agents/{payload,cloudflare-deploy,media}.md
 - **Posts** have a cover image, an excerpt, rich text (Lexical) and a publication date. They are listed at `/posts`, newest first.
 - **Media** require an `alt`. They are images only, up to 20 MB.
 - **Site settings** (a global) hold the site name, the header links (8 at most) and the footer text.
-- **Users** are editors with access to the whole admin. The last user cannot be deleted, because an empty users collection lets the next visitor create the first one.
+- **Users** are editors with access to the whole admin. The last user cannot be deleted, because an empty users collection lets the next visitor create the first one: a hook refuses the delete, and a trigger of the database (migration `keep_a_user`) refuses two deletes that run at the same time.
 - Pages and posts have SEO fields (the field exports of `@payloadcms/plugin-seo`, not the plugin, whose generate endpoints no field uses), drafts with autosave, and at most 50 versions per document. Anyone reads a published document; a signed-in user also reads drafts.
 
 The public site also serves `sitemap.xml` (published pages and posts) and `robots.txt`. `robots.txt` disallows everything on `localhost` and on a `workers.dev` address, so the site is not indexed until it is served from a custom domain set as `NEXT_PUBLIC_APP_URL`; on the production origin it allows the site and disallows `/admin/` and `/api/`.

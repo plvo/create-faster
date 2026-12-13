@@ -29,7 +29,7 @@ The admin group `(payload)` and the site group `(frontend)` each render their ow
 - **Pages** (`pages`): title, slug, `layout` made of blocks (hero, rich text, media, call to action), SEO fields, `publishedAt`. The page with the slug `home` is served at `/`.
 - **Posts** (`posts`): title, slug, excerpt, cover, rich text, SEO fields, `publishedAt` (indexed: the list sorts on it). Listed at `/posts`.
 - **Media** (`media`): images with a required `alt`. `focalX` and `focalY` (percent) say where an image is framed, because Workers cannot crop (see `media.md`).
-- **Users** (`users`): editors. Every user has access to the whole admin, and the last user cannot be deleted: an empty collection lets the next visitor create the first one.
+{{> payload/users-doc}}
 - **Site settings** (global `site-settings`): the site name, the links of the header and the text of the footer.
 
 Pages and posts have drafts, autosave and at most 50 versions per document (`versions.maxPerDoc`: without it a document keeps a full copy of every array row on each save and the versions table grows without bound). Anyone reads a published document; a signed-in user also reads the drafts. SEO fields come from `@payloadcms/plugin-seo/fields`; the plugin itself only lends its translations (`seoTranslations` in the config), because it registers endpoints that generate field values, which nothing here uses.
@@ -93,7 +93,7 @@ A D1 migration can print errors and still end with `Done`: check the tables afte
 
 ## Users and the first admin
 
-{{> blueprints/cloudflare-payload-nextjs/first-admin-text}}
+{{> payload/first-admin-text}}
 
 `.env.admin` is a file of its own because OpenNext bundles `.env`, `.env.local` and their mode variants (`.env.production`, ...) of the app, and of the repository root, into the Worker, and a password has no place there.
 

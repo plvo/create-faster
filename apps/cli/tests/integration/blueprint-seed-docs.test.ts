@@ -12,6 +12,8 @@ const DELETES_AND_REFUSES =
 const DELETES_LOCALLY =
   '`--reset` makes it delete all %s first (accounts you created yourself included); the seed only touches the local database.';
 const KEEPS_EXISTING_ACCOUNTS = 'which creates the demo accounts that are missing and keeps the ones that exist.';
+const PAYLOAD_SENTENCE =
+  'which adds the sample pages, posts, media and site settings that are missing and deletes nothing: what you changed in the admin stays, and running it again adds nothing.';
 const FLAGS = '`--fixtures` adds demo data and `--help` prints the usage.';
 
 const SENTENCES: Record<string, string[]> = {
@@ -38,13 +40,15 @@ const SENTENCES: Record<string, string[]> = {
   'dapp-privy-nextjs': [
     'which deletes all users before it inserts its sample rows: an account you created yourself is lost, so run it on a development database only.',
   ],
-  'cloudflare-payload-nextjs': [
-    'which adds the sample pages, posts, media and site settings that are missing and deletes nothing: what you changed in the admin stays, and running it again adds nothing.',
-  ],
+  'cloudflare-payload-nextjs': [PAYLOAD_SENTENCE],
+  'cloudflare-payload-tanstack-start': [PAYLOAD_SENTENCE],
 };
 
 // A blueprint whose guide on the data is not `data-layer.md`.
-const DATA_GUIDES: Record<string, string> = { 'cloudflare-payload-nextjs': 'docs/agents/payload.md' };
+const DATA_GUIDES: Record<string, string> = {
+  'cloudflare-payload-nextjs': 'docs/agents/payload.md',
+  'cloudflare-payload-tanstack-start': 'docs/agents/payload.md',
+};
 // The seed of a blueprint is `scripts/seed.ts` unless its META says where it is.
 const seedScriptOf = (name: string) => (META.blueprints[name] as MetaBlueprint).seed?.file ?? 'scripts/seed.ts';
 

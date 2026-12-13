@@ -1,0 +1,53 @@
+import { authenticated, authenticatedOrPublished } from '@/access';
+import { PAGE_BLOCKS } from '@/blocks';
+import { populatePublishedAt } from '@/hooks/populate-published-at';
+import { previewUrl } from '@/lib/preview-url';
+import type { CollectionConfig } from 'payload';
+
+export const Pages: CollectionConfig = {
+  slug: 'pages',
+  access: {
+    create: authenticated,
+    delete: authenticated,
+    read: authenticatedOrPublished,
+    update: authenticated,
+  },
+  admin: {
+    defaultColumns: ['title', 'slug', 'updatedAt'],
+    description: 'The page with the slug `home` is the home page.',
+    livePreview: { url: ({ data }) => previewUrl('pages', data?.slug) },
+    preview: (data) => previewUrl('pages', data?.slug),
+    useAsTitle: 'title',
+  },
+  fields: [
+    // The tabs come first: the SEO plugin appends its tab to the first tabs field.
+    {
+      type: 'tabs',
+      tabs: [
+        {
+          label: 'Content',
+          fields: [
+            { name: 'title', type: 'text', required: true },
+            {
+              name: 'layout',
+              type: 'blocks',
+              admin: { initCollapsed: true },
+              blocks: PAGE_BLOCKS,
+              required: true,
+            },
+          ],
+        },
+      ],
+    },
+    { name: 'publishedAt', type: 'date', admin: { position: 'sidebar' } },
+    { name: 'slug', type: 'slug', admin: { position: 'sidebar' }, useAsSlug: 'title' },
+  ],
+  hooks: {
+    beforeChange: [populatePublishedAt],
+  },
+  versions: {
+    // Without maxPerDoc a document keeps a full copy of every array row on each save, and the versions table grows without bound.
+    drafts: { autosave: { interval: 1000 } },
+    maxPerDoc: 50,
+  },
+};

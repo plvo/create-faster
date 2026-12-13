@@ -1,0 +1,28 @@
+import type { SluggedCollection } from '@/lib/paths';
+import { getPayloadClient } from '@/lib/payload';
+
+export interface SitemapEntry {
+  collection: SluggedCollection;
+  slug: string;
+  updatedAt: string;
+}
+
+const SITEMAP_ENTRIES_PER_COLLECTION = 1000;
+
+/** The published pages and posts, as the visitor sees them: no draft, no access beyond the public one. */
+export async function readSitemapEntries(): Promise<SitemapEntry[]> {
+  const payload = await getPayloadClient();
+  const read = async (collection: SluggedCollection): Promise<SitemapEntry[]> => {
+    const { docs } = await payload.find({
+      collection,
+      depth: 0,
+      limit: SITEMAP_ENTRIES_PER_COLLECTION,
+      overrideAccess: false,
+      pagination: false,
+      select: { slug: true, updatedAt: true },
+    });
+    return docs.map((doc) => ({ collection, slug: doc.slug, updatedAt: doc.updatedAt }));
+  };
+  const [pages, posts] = await Promise.all([read('pages'), read('posts')]);
+  return [...pages, ...posts];
+}

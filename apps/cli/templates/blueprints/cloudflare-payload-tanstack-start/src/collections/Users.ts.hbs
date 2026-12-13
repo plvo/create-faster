@@ -1,0 +1,23 @@
+import { authenticated } from '@/access';
+import { keepAUser } from '@/hooks/keep-a-user';
+import type { CollectionConfig } from 'payload';
+
+// Every user is an editor with access to the whole admin. The first one is created by `ensure-admin`.
+export const Users: CollectionConfig = {
+  slug: 'users',
+  access: {
+    create: authenticated,
+    delete: authenticated,
+    read: authenticated,
+    update: authenticated,
+  },
+  admin: {
+    defaultColumns: ['name', 'email'],
+    useAsTitle: 'email',
+  },
+  auth: true,
+  hooks: { beforeOperation: [keepAUser] },
+  fields: [{ name: 'name', type: 'text' }],
+  // Payload 4 versions every collection unless told otherwise, and users have no drafts.
+  versions: false,
+};

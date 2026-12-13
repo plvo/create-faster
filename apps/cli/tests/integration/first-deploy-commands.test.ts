@@ -13,6 +13,7 @@ setIntegrationTimeout();
 const DOCUMENTED = [
   { blueprint: 'cloudflare-fullstack-nextjs', document: 'docs/agents/cloudflare-deploy.md' },
   { blueprint: 'cloudflare-payload-nextjs', document: 'README.md' },
+  { blueprint: 'cloudflare-payload-tanstack-start', document: 'README.md' },
 ];
 const PACKAGE_MANAGERS = ['bun', 'npm', 'pnpm'] as const;
 

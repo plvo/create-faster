@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "{{> cloudflare/worker-name}}",
+  // The server entry of TanStack Start: the Cloudflare Vite plugin builds it into the Worker.
+  "main": "@tanstack/react-start/server-entry",
+  // 2026-11-17 or later turns on the module registry that defines `import.meta.url` in a deployed Worker, which Payload and its config use.
+  "compatibility_date": "2026-11-17",
+  "compatibility_flags": [
+    "nodejs_compat",
+    // fetch() reaches the public internet only, so a Worker subrequest never loops back to this Worker
+    "global_fetch_strictly_public",
+    // React's development build calls console.createTask, which the native node:console of workerd throws on: `vite dev` needs this
+    "disable_nodejs_console_module"
+  ]{{> cloudflare/public-urls}}{{> cloudflare/d1-binding remote=true}},
+  // `remote` applies to the `:remote` scripts only (PAYLOAD_CLOUDFLARE_REMOTE=true): `vite dev`, `vite preview` and the Payload CLI use the local D1 and R2 otherwise.
+  "r2_buckets": [
+    {
+      // Payload media, at the root of the bucket
+      "binding": "STORAGE",
+      "bucket_name": "{{projectName}}-storage",
+      "remote": true
+    }
+  ]{{> cloudflare/secrets-required}}
+}
