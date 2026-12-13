@@ -18,9 +18,10 @@ function choiceOf(path: string[]): string {
   return group === 'project' ? `project.${category}.${option}` : `${group}.${category}`;
 }
 
+/** The ranges a declaration can resolve to: a conditional one holds its value and its otherwise value (`TYPESCRIPT_VERSION`). */
 function rangesOf(value: unknown): string[] {
   if (typeof value === 'string') return [value];
-  return isWhenItem(value) ? rangesOf(value.value) : [];
+  return isWhenItem(value) ? [...rangesOf(value.value), ...rangesOf(value.otherwise)] : [];
 }
 
 /** Every range META gives a package in a `dependencies` or `devDependencies` map, wherever the map sits in a choice. */
@@ -32,11 +33,11 @@ function collectDeclarations(node: unknown, path: string[], found: Map<string, D
   for (const [key, value] of Object.entries(node)) {
     if (DEPENDENCY_FIELDS.includes(key) && value !== null && typeof value === 'object') {
       for (const [name, declared] of Object.entries(value)) {
-        for (const range of rangesOf(declared)) {
-          const choice = choiceOf(path);
-          const overridesStack = choice.startsWith('project.deployment.') && path.includes('stackPackageJson');
-          found.set(name, [...(found.get(name) ?? []), { choice, range, overridesStack }]);
-        }
+        const ranges = rangesOf(declared);
+        if (ranges.length === 0) continue;
+        const choice = choiceOf(path);
+        const overridesStack = choice.startsWith('project.deployment.') && path.includes('stackPackageJson');
+        found.set(name, [...(found.get(name) ?? []), { choice, range: ranges.join(' or '), overridesStack }]);
       }
       continue;
     }

@@ -51,7 +51,7 @@ const LAMBDA_EMULATOR_READY_TIMEOUT = 30_000;
 const LAMBDA_INIT_TIMEOUT = 10_000;
 const LAMBDA_CONTAINER_LABEL = `${CONTAINER_LABEL_KEY}=lambda-runtime`;
 
-/** The official AWS Lambda base image of a Node.js runtime identifier such as `nodejs22.x`. */
+/** The official AWS Lambda base image of a Node.js runtime identifier such as `nodejs26.x`. */
 function lambdaImage(runtime: string): string {
   const version = runtime.match(/^nodejs(\d+)\.x$/)?.[1];
   if (!version) throw new Error(`No Lambda Node.js image for runtime "${runtime}"`);

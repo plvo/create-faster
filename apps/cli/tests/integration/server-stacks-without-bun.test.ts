@@ -126,7 +126,7 @@ describe.each(LAMBDA_BLUEPRINTS)('$blueprint', ({ blueprint, output, production 
       for (const app of ['api', 'cron', 'worker']) {
         const { scripts, devDependencies } = await manifestOf(join(project, 'apps', app));
 
-        expect(scripts.build).toStartWith('esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm');
+        expect(scripts.build).toStartWith('esbuild src/index.ts --bundle --platform=node --target=node26 --format=esm');
         expect(scripts.build).toContain(`--outfile=${output}`);
         expect(scripts.build).not.toMatch(/\bbun\b/);
         expect(scripts.build?.includes('--define:process.env.NODE_ENV=')).toBe(production);

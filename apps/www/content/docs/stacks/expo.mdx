@@ -53,3 +53,7 @@ app.config.ts               # Expo configuration with plugins
 ## Compatible Modules
 
 <Modules names="nativewind,jest-expo" />
+
+## TypeScript version
+
+A project with an Expo app stays on TypeScript 6 (`~6.0.3`) in every workspace: the Expo SDK expects that range and `expo-doctor` fails on TypeScript 7. Projects without an Expo app run TypeScript 7 (`~7.0.2`) unless their linter is ESLint or Prettier.

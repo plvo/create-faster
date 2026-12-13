@@ -161,7 +161,7 @@ export interface TerraformLambda {
   sourceDir: string;
   /** e.g. `index.handler`. */
   handler: string;
-  /** e.g. `nodejs22.x`. */
+  /** e.g. `nodejs26.x`. */
   runtime: string;
   /** Seconds. */
   timeout: number;

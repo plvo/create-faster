@@ -19,10 +19,16 @@ const HONO_SERVES_FROM_NODE: Parameters<typeof $when>[0] = { deployment: { not: 
 
 const WITH_ORM: Parameters<typeof $when>[0] = { orm: true };
 
-const NODE_TYPES_VERSION = '^22';
+const NODE_TYPES_VERSION = '^26';
 
-// The range `expo-doctor` expects of the Expo SDK, so every workspace shares it and no app sits on another major.
-const TYPESCRIPT_VERSION = '~6.0.3';
+// `typescript-eslint` peers `typescript <6.1.0` (typescript-eslint/typescript-eslint#10940) and the Expo SDK expects `~6.0.3` (`expo-doctor` fails on 7): a
+// project that holds either stays on TypeScript 6. The range is chosen once per project, so every workspace of it shares one range and syncpack stays clean.
+// Biome and Oxlint do not read TypeScript, and `tsc` of TypeScript 7 passes on every stack.
+const RUNS_TYPESCRIPT_7: Parameters<typeof $when>[0] = {
+  linter: { not: ['eslint', 'eslint-prettier', 'prettier'] },
+  stack: { not: 'expo' },
+};
+const TYPESCRIPT_VERSION = $when(RUNS_TYPESCRIPT_7, '~7.0.2', '~6.0.3');
 const REACT_TYPES_VERSION = '^19.2.18';
 const VITE_VERSION = '^8.3.4';
 const PG_TYPES_VERSION = '^8.23.1';
@@ -304,7 +310,7 @@ const WALLET_INSTALL_SCRIPTS = { bufferutil: false, 'utf-8-validate': false, kec
 const ESBUILD_VERSION = '^0.28.2';
 
 // Bun bundles a Node target on its own; esbuild needs `require` back for the CommonJS packages it inlines into an ES module.
-const BUNDLE_FOR_NODE = `esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"`;
+const BUNDLE_FOR_NODE = `esbuild src/index.ts --bundle --platform=node --target=node26 --format=esm --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"`;
 
 // esbuild needs the define value as a JSON string. The backslashes keep the quotes through sh, which runs the scripts under npm and pnpm.
 const INLINE_PRODUCTION_NODE_ENV = '--define:process.env.NODE_ENV=\\"production\\"';

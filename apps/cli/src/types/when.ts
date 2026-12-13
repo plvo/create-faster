@@ -19,6 +19,8 @@ export interface WhenItem<T = unknown> {
   [WHEN_TAG]: true;
   match: WhenMatch;
   value: T;
+  /** What the item resolves to when `match` fails; without it the item resolves to nothing. */
+  otherwise?: T;
 }
 
 export type Conditional<T> = T | WhenItem<T>;
