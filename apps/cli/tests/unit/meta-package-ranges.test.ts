@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { META } from '@/__meta__';
 import { $when, isWhenItem } from '@/lib/when';
 import type { MetaBlueprint } from '@/types/meta';
+import { rangesOf } from './meta-ranges';
 
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies'];
 
@@ -17,12 +18,6 @@ interface Declaration {
 function choiceOf(path: string[]): string {
   const [group, category, , option] = path;
   return group === 'project' ? `project.${category}.${option}` : `${group}.${category}`;
-}
-
-/** The ranges a declaration can resolve to: a conditional one holds its value and its otherwise value (`TYPESCRIPT_VERSION`). */
-function rangesOf(value: unknown): string[] {
-  if (typeof value === 'string') return [value];
-  return isWhenItem(value) ? [...rangesOf(value.value), ...rangesOf(value.otherwise)] : [];
 }
 
 /** Every range META gives a package in a `dependencies` or `devDependencies` map, wherever the map sits in a choice. */

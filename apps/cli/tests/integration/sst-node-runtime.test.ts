@@ -60,4 +60,16 @@ describe('SST functions, Node types and bundle target agree on the Node major', 
 
     expect(devDependencies?.['@types/node']).toBe(`^${runtimeMajors[0]}`);
   });
+
+  test('AGENTS.md names the runtime SST pins and says Node 26 is not offered, with or without a secret', async () => {
+    const withSecrets = await generate('sst-notes-secrets', ['--app', 'web:nextjs:better-auth', '--database', 'postgres', '--orm', 'drizzle', '--deployment', 'sst'], 'bun');
+    const withoutSecrets = await generate('sst-notes-plain', ['--app', 'api:hono', '--deployment', 'sst'], 'bun');
+
+    for (const project of [withSecrets, withoutSecrets]) {
+      const agents = await readTextFile(join(project, 'AGENTS.md'));
+      expect(agents).toContain('`nodejs24.x`');
+      expect(agents).toContain('does not offer Node 26 yet');
+      expect(agents).toContain('`@types/node` `^24`');
+    }
+  });
 });

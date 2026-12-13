@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { META } from '@/__meta__';
-import { isWhenItem } from '@/lib/when';
 import type { EnvVar, PackageJsonConfig } from '@/types/meta';
+import { rangesOf } from './meta-ranges';
 
 describe('META.libraries validation', () => {
   test('all libraries have label', () => {
@@ -356,16 +356,10 @@ describe('META.blueprints.org-dashboard-tanstack-start', () => {
 });
 
 describe('META shared dependency versions', () => {
-  /** Every version a declaration can resolve to, joined: a conditional one holds its value and its otherwise value. */
-  function versionsOf(declared: unknown): string {
-    if (typeof declared === 'string') return declared;
-    return isWhenItem(declared) ? [versionsOf(declared.value), versionsOf(declared.otherwise)].filter(Boolean).join(' or ') : '';
-  }
-
   function collectPins(value: unknown, name: string): string[] {
     if (typeof value !== 'object' || value === null) return [];
     return Object.entries(value).flatMap(([key, child]) =>
-      key === name && versionsOf(child) !== '' ? [versionsOf(child)] : collectPins(child, name),
+      key === name && rangesOf(child).length > 0 ? [rangesOf(child).join(' or ')] : collectPins(child, name),
     );
   }
 
