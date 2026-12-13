@@ -9,8 +9,8 @@ export function isWhenItem(v: unknown): v is WhenItem {
   return !!v && typeof v === 'object' && TAG in v;
 }
 
-export function $when<T>(match: WhenMatch, value: T): WhenItem<T> {
-  return { [TAG]: true, match, value };
+export function $when<T>(match: WhenMatch, value: T, otherwise?: T | WhenItem<T>): WhenItem<T> {
+  return { [TAG]: true, match, value, otherwise };
 }
 
 export function resolveConditionals<T>(data: T, ctx: TemplateContext): Resolved<T> {
@@ -19,7 +19,7 @@ export function resolveConditionals<T>(data: T, ctx: TemplateContext): Resolved<
 
 function resolve(data: unknown, ctx: TemplateContext): unknown {
   if (isWhenItem(data)) {
-    return matches(data.match, ctx) ? resolve(data.value, ctx) : undefined;
+    return resolve(matches(data.match, ctx) ? data.value : data.otherwise, ctx);
   }
 
   if (Array.isArray(data)) {

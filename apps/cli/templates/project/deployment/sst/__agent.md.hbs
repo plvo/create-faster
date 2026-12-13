@@ -1,3 +1,5 @@
+SST runs the functions of this project on `nodejs24.x`, not on Node 26: SST does not offer Node 26 yet, and `nodejs24.x` is the newest runtime its `runtime` option accepts. The Hono functions of `sst.config.ts` pin it, and the Next.js and TanStack Start components default to it. The workspaces type Node with `@types/node` `^24` to match. Once SST accepts a newer runtime, raise the `runtime` pins of `sst.config.ts` and `@types/node` together.
+
 {{#if (projectSecrets "nextjs" "hono" "tanstack-start")}}
 Each runtime secret is an `sst.Secret` declared in `sst.config.ts` and passed to every app that reads it as the environment variable of the same name (`environment`), so the code reads `process.env.X` here as it does locally from `.env`. A deploy (and `sst dev`) fails until each one is set for the stage:
 

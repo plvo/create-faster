@@ -113,7 +113,7 @@ describe('readTerraformLambdas', () => {
     );
     await writeFile(
       join(projectDir, 'infra/modules/lambda/variables.tf'),
-      'variable "handler" {\n  default = "index.handler"\n}\n\nvariable "runtime" {\n  default = "nodejs22.x"\n}\n\nvariable "timeout" {\n  default = 30\n}\n',
+      'variable "handler" {\n  default = "index.handler"\n}\n\nvariable "runtime" {\n  default = "nodejs26.x"\n}\n\nvariable "timeout" {\n  default = 30\n}\n',
     );
   });
 

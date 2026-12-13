@@ -10,7 +10,7 @@ Output to zip, per TanStack Start app:
 
 **Build**
 - Select the preset for the deploy build only: `NITRO_PRESET=aws-lambda {{runScript "build"}}`, run from the app directory. Keep it out of `vite.config.ts` and out of the `build` script: an `aws-lambda` build exits immediately on `start` instead of listening.
-- `.output/server/index.mjs` exports `handler` and is self-contained: zip `.output/server`, set the Lambda handler to `index.handler`, use a `nodejs22.x` or `nodejs24.x` runtime, and front it with an API Gateway HTTP API or a function URL.
+- `.output/server/index.mjs` exports `handler` and is self-contained: zip `.output/server`, set the Lambda handler to `index.handler`, use the `nodejs26.x` runtime, and front it with an API Gateway HTTP API or a function URL.
 
 **Static assets**
 - The `aws-lambda` preset does not serve `.output/public`. Either serve it from S3 behind CloudFront, or embed it in the function with `serveStatic: 'inline'` in the Nitro options, set only for the deploy build so that `start` is unaffected: `nitro({ serveStatic: process.env.NITRO_PRESET === 'aws-lambda' ? 'inline' : undefined })`.

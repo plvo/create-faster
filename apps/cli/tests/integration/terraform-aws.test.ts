@@ -28,6 +28,8 @@ describe('Terraform (AWS) deployment agent docs for TanStack Start', () => {
     expect(agents).toContain("serveStatic: 'inline'");
     expect(agents).toContain('6 MB');
     expect(agents).toContain('.output/server');
+    expect(agents).toContain('`nodejs26.x` runtime');
+    expect(agents).not.toContain('nodejs22.x');
   });
 
   test('documents it once at the root of a Turborepo, naming only the Start apps', async () => {

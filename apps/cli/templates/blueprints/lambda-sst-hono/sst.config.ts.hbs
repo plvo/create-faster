@@ -13,6 +13,10 @@ export default $config({
     };
   },
   async run() {
+    $transform(sst.aws.Function, (args) => {
+      args.runtime = 'nodejs24.x';
+    });
+
     const queue = new sst.aws.Queue('queue');
     queue.subscribe({
       handler: 'apps/worker/src/index.handler',

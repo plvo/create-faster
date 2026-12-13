@@ -10,7 +10,7 @@ setIntegrationTimeout();
 
 interface TsConfig {
   extends?: string;
-  compilerOptions?: { lib?: string[]; types?: string[] };
+  compilerOptions?: { lib?: string[]; types?: string[]; declaration?: boolean };
 }
 
 interface Manifest {
@@ -65,6 +65,8 @@ function isInstalled(typesEntry: string, ...manifests: Manifest[]): boolean {
     candidates.some((name) => name in { ...manifest.dependencies, ...manifest.devDependencies }),
   );
 }
+
+const inspectedNodePostgresClients: string[] = [];
 
 describe.each(COMBINATIONS)('workspace package tsconfig: $name', ({ args }) => {
   let tempDir: string;
@@ -143,4 +145,25 @@ describe.each(COMBINATIONS)('workspace package tsconfig: $name', ({ args }) => {
   test('a package whose sources use a Workers binding type lists the Workers types', async () => {
     expect(await missingTypesFor(/\b(D1Database|Hyperdrive)\b/, '@cloudflare/workers-types')).toEqual([]);
   });
+
+  // TypeScript 7 refuses (TS2883) the type of a node-postgres client, which names `Pool` through the package store of
+  // the installer, when the package declares its declarations. The packages emit none: the apps read their sources.
+  test('a package that creates a node-postgres client declares no declaration files', async () => {
+    const clients: WorkspacePackage[] = [];
+
+    for (const pkg of packages) {
+      const sources = (await Promise.all((await sourceFiles(pkg.dir, '**/*.ts')).map(readTextFile))).join('\n');
+      if (sources.includes('drizzle-orm/node-postgres')) clients.push(pkg);
+    }
+    inspectedNodePostgresClients.push(...clients.map(({ name }) => `${projectPath}:${name}`));
+
+    expect(clients.map(({ name }) => name)).toEqual(
+      packages.filter(({ manifest }) => manifest.dependencies?.pg !== undefined).map(({ name }) => name),
+    );
+    expect(clients.filter(({ tsconfig }) => tsconfig.compilerOptions?.declaration !== false)).toEqual([]);
+  });
+});
+
+test('the combinations generate at least one package that creates a node-postgres client', () => {
+  expect(inspectedNodePostgresClients.length).toBeGreaterThan(0);
 });

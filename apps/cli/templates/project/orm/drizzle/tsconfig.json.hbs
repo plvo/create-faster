@@ -5,6 +5,8 @@ only: mono
   "extends": "@repo/config/ts/base.json",
   "compilerOptions": {
     "outDir": "dist",
+    "declaration": false,
+    "declarationMap": false,
     "types": ["node"{{#if (has "deployment" "cloudflare")}}, "@cloudflare/workers-types"{{/if}}]
   },
   "include": ["."],

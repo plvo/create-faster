@@ -19,6 +19,8 @@ export interface WhenItem<T = unknown> {
   [WHEN_TAG]: true;
   match: WhenMatch;
   value: T;
+  /** What the item resolves to when `match` fails, itself possibly a `$when`; without it the item resolves to nothing. */
+  otherwise?: T | WhenItem<T>;
 }
 
 export type Conditional<T> = T | WhenItem<T>;
@@ -30,8 +32,9 @@ type ResolvedRecord<T> = {
 };
 
 /**
- * What `resolveConditionals` returns: unmatched items are dropped (so a `$when` value may be
- * `undefined`), as are keys that resolve to nothing or to an empty array/object.
+ * What `resolveConditionals` returns: an unmatched item resolves to its `otherwise` value, or is
+ * dropped when it has none (so a `$when` value may be `undefined`), as are keys that resolve to
+ * nothing or to an empty array/object.
  */
 export type Resolved<T> =
   T extends WhenItem<infer Value>

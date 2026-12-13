@@ -35,6 +35,7 @@ export default $config({
 {{#if (eq stackName "hono")}}
     const {{camelCase appName}} = new sst.aws.Function('{{appName}}', {
       url: true,
+      runtime: 'nodejs24.x',
       handler: '{{#if (eq ../repo "turborepo")}}apps/{{appName}}/{{/if}}src/index.handler',
       environment: {
         NODE_ENV: $dev ? 'development' : 'production',

@@ -1,13 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { META } from '@/__meta__';
-import { isWhenItem } from '@/lib/when';
+import { $when, isWhenItem } from '@/lib/when';
 import type { MetaBlueprint } from '@/types/meta';
+import { rangesOf } from './meta-ranges';
 
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies'];
 
 interface Declaration {
   choice: string;
-  range: string;
+  /** Every range the declaration can resolve to, joined with ` or `: a conditional one holds its value and its otherwise value. */
+  ranges: string;
   /** A deployment's own `stackPackageJson`, which replaces the range the stack declares (the `next` of OpenNext). */
   overridesStack: boolean;
 }
@@ -18,25 +20,23 @@ function choiceOf(path: string[]): string {
   return group === 'project' ? `project.${category}.${option}` : `${group}.${category}`;
 }
 
-function rangesOf(value: unknown): string[] {
-  if (typeof value === 'string') return [value];
-  return isWhenItem(value) ? rangesOf(value.value) : [];
-}
-
 /** Every range META gives a package in a `dependencies` or `devDependencies` map, wherever the map sits in a choice. */
 function collectDeclarations(node: unknown, path: string[], found: Map<string, Declaration[]>): void {
-  if (isWhenItem(node)) return collectDeclarations(node.value, path, found);
+  if (isWhenItem(node)) {
+    collectDeclarations(node.value, path, found);
+    return collectDeclarations(node.otherwise, path, found);
+  }
   if (Array.isArray(node)) return node.forEach((item) => collectDeclarations(item, path, found));
   if (node === null || typeof node !== 'object') return;
 
   for (const [key, value] of Object.entries(node)) {
     if (DEPENDENCY_FIELDS.includes(key) && value !== null && typeof value === 'object') {
       for (const [name, declared] of Object.entries(value)) {
-        for (const range of rangesOf(declared)) {
-          const choice = choiceOf(path);
-          const overridesStack = choice.startsWith('project.deployment.') && path.includes('stackPackageJson');
-          found.set(name, [...(found.get(name) ?? []), { choice, range, overridesStack }]);
-        }
+        const declaredRanges = rangesOf(declared);
+        if (declaredRanges.length === 0) continue;
+        const choice = choiceOf(path);
+        const overridesStack = choice.startsWith('project.deployment.') && path.includes('stackPackageJson');
+        found.set(name, [...(found.get(name) ?? []), { choice, ranges: declaredRanges.join(' or '), overridesStack }]);
       }
       continue;
     }
@@ -80,6 +80,15 @@ describe('package ranges in META', () => {
     expect([...choices].sort()).toEqual(['blueprints', 'libraries', 'project', 'repo', 'stacks']);
   });
 
+  test('the walk reads the dependency maps of both branches of a conditional', () => {
+    const found = new Map<string, Declaration[]>();
+    const conditional = $when({ linter: 'biome' }, { devDependencies: { left: '^1' } }, { devDependencies: { right: '^2' } });
+
+    collectDeclarations({ stacks: { example: conditional } }, [], found);
+
+    expect([...found.keys()]).toEqual(['left', 'right']);
+  });
+
   test('two choices of one project declare a package on one range, but a pinned package and a deployment override', () => {
     const conflicts = [...declarations].flatMap(([name, declared]) => {
       const compared = declared.filter(
@@ -88,8 +97,8 @@ describe('package ranges in META', () => {
       return compared.flatMap((first, index) =>
         compared
           .slice(index + 1)
-          .filter((second) => second.range !== first.range && coexist(first.choice, second.choice))
-          .map((second) => `${name}: ${first.range} (${first.choice}) and ${second.range} (${second.choice})`),
+          .filter((second) => second.ranges !== first.ranges && coexist(first.choice, second.choice))
+          .map((second) => `${name}: ${first.ranges} (${first.choice}) and ${second.ranges} (${second.choice})`),
       );
     });
 

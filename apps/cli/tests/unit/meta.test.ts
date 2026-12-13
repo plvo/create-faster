@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { META } from '@/__meta__';
 import type { EnvVar, PackageJsonConfig } from '@/types/meta';
+import { rangesOf } from './meta-ranges';
 
 describe('META.libraries validation', () => {
   test('all libraries have label', () => {
@@ -358,7 +359,7 @@ describe('META shared dependency versions', () => {
   function collectPins(value: unknown, name: string): string[] {
     if (typeof value !== 'object' || value === null) return [];
     return Object.entries(value).flatMap(([key, child]) =>
-      key === name && typeof child === 'string' ? [child] : collectPins(child, name),
+      key === name && rangesOf(child).length > 0 ? [rangesOf(child).join(' or ')] : collectPins(child, name),
     );
   }
 

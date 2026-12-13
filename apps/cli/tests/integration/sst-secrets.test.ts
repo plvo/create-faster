@@ -72,6 +72,7 @@ describe('SST runtime secrets', () => {
     });`);
     expect(config).toContain(`new sst.aws.Function('api', {
       url: true,
+      runtime: 'nodejs24.x',
       handler: 'apps/api/src/index.handler',
       environment: {
         NODE_ENV: $dev ? 'development' : 'production',

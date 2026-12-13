@@ -42,6 +42,7 @@ describe('Bun server stacks run production with NODE_ENV=production', () => {
     const config = await readTextFile(join(projectDir, 'sst.config.ts'));
     expect(config).toContain(`new sst.aws.Function('node-env-sst-hono', {
       url: true,
+      runtime: 'nodejs24.x',
       handler: 'src/index.handler',
       environment: {
         NODE_ENV: $dev ? 'development' : 'production',

@@ -28,6 +28,34 @@ describe('$when', () => {
   });
 });
 
+describe('$when with an otherwise value', () => {
+  const data = { typescript: $when({ linter: { not: 'eslint' } }, '~7.0.2', '~6.0.3') };
+
+  test('resolves to the value when the match holds', () => {
+    expect(resolveConditionals(data, makeCtx({ linter: 'biome' }))).toEqual({ typescript: '~7.0.2' });
+  });
+
+  test('resolves to the otherwise value when the match fails', () => {
+    expect(resolveConditionals(data, makeCtx({ linter: 'eslint' }))).toEqual({ typescript: '~6.0.3' });
+  });
+});
+
+describe('$when whose otherwise is a $when', () => {
+  const data = { types: $when({ deployment: 'sst' }, '^24', $when({ repo: 'turborepo' }, '^26')) };
+
+  test('falls through to the nested match when the outer one fails', () => {
+    expect(resolveConditionals(data, { ...makeCtx(), repo: 'turborepo' })).toEqual({ types: '^26' });
+  });
+
+  test('resolves to nothing when no match holds', () => {
+    expect(resolveConditionals(data, makeCtx())).toEqual({});
+  });
+
+  test('the outer value wins when its match holds', () => {
+    expect(resolveConditionals(data, { ...makeCtx({ deployment: 'sst' }), repo: 'turborepo' })).toEqual({ types: '^24' });
+  });
+});
+
 describe('resolveConditionals', () => {
   test('keeps plain values unchanged', () => {
     const ctx = makeCtx();

@@ -19,10 +19,21 @@ const HONO_SERVES_FROM_NODE: Parameters<typeof $when>[0] = { deployment: { not: 
 
 const WITH_ORM: Parameters<typeof $when>[0] = { orm: true };
 
-const NODE_TYPES_VERSION = '^22';
+// The Node LTS. SST runs its functions on `nodejs24.x`, the newest runtime its `runtime` option accepts (SST 4.17), so a project deployed with SST types Node against 24.
+const NODE_MAJOR = 26;
+const SST_NODE_MAJOR = 24;
+const nodeTypesVersion = (match: Parameters<typeof $when>[0] = {}) =>
+  $when({ ...match, deployment: 'sst' }, `^${SST_NODE_MAJOR}`, $when(match, `^${NODE_MAJOR}`));
+const NODE_TYPES_VERSION = nodeTypesVersion();
 
-// The range `expo-doctor` expects of the Expo SDK, so every workspace shares it and no app sits on another major.
-const TYPESCRIPT_VERSION = '~6.0.3';
+// `typescript-eslint` peers `typescript <6.1.0` (typescript-eslint/typescript-eslint#10940) and the Expo SDK expects `~6.0.3` (`expo-doctor` fails on 7): a
+// project that holds either stays on TypeScript 6. The range is chosen once per project, so every workspace of it shares one range and syncpack stays clean.
+// Biome and Oxlint do not read TypeScript, and `tsc` of TypeScript 7 passes on every stack.
+const RUNS_TYPESCRIPT_7: Parameters<typeof $when>[0] = {
+  linter: { not: ['eslint', 'eslint-prettier', 'prettier'] },
+  stack: { not: 'expo' },
+};
+const TYPESCRIPT_VERSION = $when(RUNS_TYPESCRIPT_7, '~7.0.2', '~6.0.3');
 const REACT_TYPES_VERSION = '^19.2.18';
 const VITE_VERSION = '^8.3.4';
 const PG_TYPES_VERSION = '^8.23.1';
@@ -303,9 +314,6 @@ const WALLET_INSTALL_SCRIPTS = { bufferutil: false, 'utf-8-validate': false, kec
 
 const ESBUILD_VERSION = '^0.28.2';
 
-// Bun bundles a Node target on its own; esbuild needs `require` back for the CommonJS packages it inlines into an ES module.
-const BUNDLE_FOR_NODE = `esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"`;
-
 // esbuild needs the define value as a JSON string. The backslashes keep the quotes through sh, which runs the scripts under npm and pnpm.
 const INLINE_PRODUCTION_NODE_ENV = '--define:process.env.NODE_ENV=\\"production\\"';
 
@@ -547,9 +555,12 @@ const NODE_ON_NODE: PackageJsonConfig = {
 // The bundle is an ES module in a package without `"type": "module"`: only an `.mjs` outfile loads as one without Node's MODULE_TYPELESS_PACKAGE_JSON warning.
 const LAMBDA_OUTFILE = 'dist/index.mjs';
 
-const BUNDLE_LAMBDA_WITH_ESBUILD = (extraFlags = ''): PackageJsonConfig => ({
+// Bun bundles a Node target on its own; esbuild needs `require` back for the CommonJS packages it inlines into an ES module.
+const BUNDLE_LAMBDA_WITH_ESBUILD = (nodeMajor: number, extraFlags = ''): PackageJsonConfig => ({
   devDependencies: { esbuild: ESBUILD_VERSION },
-  scripts: { build: `${BUNDLE_FOR_NODE} --outfile=${LAMBDA_OUTFILE}${extraFlags}` },
+  scripts: {
+    build: `esbuild src/index.ts --bundle --platform=node --target=node${nodeMajor} --format=esm --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" --outfile=${LAMBDA_OUTFILE}${extraFlags}`,
+  },
 });
 
 export const META: Meta = {
@@ -828,7 +839,7 @@ export const META: Meta = {
         },
         devDependencies: {
           typescript: TYPESCRIPT_VERSION,
-          '@types/node': $when({ repo: 'turborepo' }, NODE_TYPES_VERSION),
+          '@types/node': nodeTypesVersion({ repo: 'turborepo' }),
           '@cloudflare/workers-types': WORKERS_TYPES_IN_PACKAGE,
         },
         scripts: TYPECHECK_WITH_TSC,
@@ -877,7 +888,7 @@ export const META: Meta = {
         },
         devDependencies: {
           typescript: TYPESCRIPT_VERSION,
-          '@types/node': $when({ repo: 'turborepo' }, NODE_TYPES_VERSION),
+          '@types/node': nodeTypesVersion({ repo: 'turborepo' }),
           '@cloudflare/workers-types': WORKERS_TYPES_IN_PACKAGE,
           '@types/pg': $when({ repo: 'turborepo', orm: 'drizzle', database: 'postgres' }, PG_TYPES_VERSION),
         },
@@ -1867,8 +1878,8 @@ export const META: Meta = {
         },
       },
       packageManagerPackageJson: {
-        npm: BUNDLE_LAMBDA_WITH_ESBUILD(),
-        pnpm: BUNDLE_LAMBDA_WITH_ESBUILD(),
+        npm: BUNDLE_LAMBDA_WITH_ESBUILD(SST_NODE_MAJOR),
+        pnpm: BUNDLE_LAMBDA_WITH_ESBUILD(SST_NODE_MAJOR),
       },
     },
     'lambda-terraform-aws-hono': {
@@ -1905,8 +1916,8 @@ export const META: Meta = {
         },
       },
       packageManagerPackageJson: {
-        npm: BUNDLE_LAMBDA_WITH_ESBUILD(` ${INLINE_PRODUCTION_NODE_ENV}`),
-        pnpm: BUNDLE_LAMBDA_WITH_ESBUILD(` ${INLINE_PRODUCTION_NODE_ENV}`),
+        npm: BUNDLE_LAMBDA_WITH_ESBUILD(NODE_MAJOR, ` ${INLINE_PRODUCTION_NODE_ENV}`),
+        pnpm: BUNDLE_LAMBDA_WITH_ESBUILD(NODE_MAJOR, ` ${INLINE_PRODUCTION_NODE_ENV}`),
       },
     },
     'org-dashboard-nextjs': {
